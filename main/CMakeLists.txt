@@ -50,7 +50,7 @@ set(SOURCES "audio/audio_codec.cc"
 set(INCLUDE_DIRS "." "display" "display/lvgl_display" "display/lvgl_display/jpg" "audio" "audio/demuxer" "protocols")
 
 if(CONFIG_PROVISIONS_GATEWAY_REQUIRED)
-    list(APPEND SOURCES "provisions_timer_snapshot.cc")
+    list(APPEND SOURCES "provisions_timer_snapshot.cc" "provisions_hardware_facts.cc")
 endif()
 
 # Its WebSocket API is guarded by this same opt-in integration switch. Keep the
@@ -904,8 +904,7 @@ if(PROVISIONS_STOPWATCH_PROFILE)
             "provisions_dictation_application.cc" "provisions_service_application.cc" "provisions_service_review.cc"
             "provisions_voice_wire.cc" "protocols/provisions_websocket.cc"
             "provisions_timers.cc" "provisions_timer_store.cc" "provisions_timer_player.cc"
-            "provisions_timer_dial_link.cc" "provisions_timer_dismissal.cc"
-            "provisions_hardware_facts.cc")
+            "provisions_timer_dial_link.cc" "provisions_timer_dismissal.cc")
     endif()
 endif()
 

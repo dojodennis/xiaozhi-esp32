@@ -1,0 +1,159 @@
+{
+  "task": "OS-07-RETURN-01",
+  "reviewer": "orbit_gateway",
+  "at_utc": "2027-01-01T09:38:28.877424+00:00",
+  "disposition": "GO_EXACT_FIVE_FILE_REVIEWED_SOURCE_CHECKPOINT_READINESS",
+  "scope": "Read-only final local-validation addendum under root existing source-publication authority. It closes only the two previously pending local ELF conditions.",
+  "parent": "abc9ce968c0ff3485c2d9d1ed89012ad915ad09e",
+  "prior_independent_source_review": {
+    "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-shared-profile-repair-20270101/gateway-independent-five-file-source-review-20270101.json",
+    "sha256": "12a449bab3e87a0f90297d6f1fe9d976ec139c92b50b207f4b785f97294a4250",
+    "preserved_unchanged": true
+  },
+  "final_source_freeze": {
+    "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-shared-profile-repair-20270101/source-freeze-final.json",
+    "sha256": "643692898cc66ce4b2e60e5aa7aaecbc4d3435365040cdeb8879902cb8e9ddd1"
+  },
+  "manifest_sha256": "f86e219060fc511ec1e6028870be6e2835358b03ebc63d5084d76d0c2090d380",
+  "complete_patch_sha256": "b0d41b9a3d2f40fdfeb1130cf51a419b46714e6817f5a03e3f12d8ef7c9d483f",
+  "members": [
+    {
+      "path": "main/CMakeLists.txt",
+      "sha256": "a0b8b8b23d16f10aa6f85998afa52a6b3f05ee522be15af0a18e6b3a8334e056"
+    },
+    {
+      "path": "main/audio/audio_service.cc",
+      "sha256": "1c7cfbb38cce58f6aad883b01320e2401efb15bd0ce51b97bdd69cc109903829"
+    },
+    {
+      "path": "main/boards/m5stack/stopwatch/m5stack_stopwatch.cc",
+      "sha256": "0d760cc2eb48993c763c0e1c1fc2aac15fdebcac5207475066203992680681f0"
+    },
+    {
+      "path": "scripts/tests/test_provisions_audio_boundaries.py",
+      "sha256": "9a2a227503409f074c426d7d712fcfde0229736d873c66e3bb690f87956b645a"
+    },
+    {
+      "path": "scripts/tests/test_stopwatch_profile_guards.py",
+      "sha256": "3e9f8bb90d2fce14f5d76f48994e933a30e86288df384215df86793294159196"
+    }
+  ],
+  "source_drift": [],
+  "compile_projection": {
+    "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-shared-profile-repair-20270101/final-compile-projection.json",
+    "sha256": "1f778b5dba3e7ba85c282cc0134072a2fb6875dc501ac421bfa73ac24169a788",
+    "core_results_sha256": "8e870ad4e8bcdbc762df1162b44b6bf38fb7394eaeeb349f91849c11c3f14afb",
+    "stopwatch_results_sha256": "f36a08601bc225ab08a1dffa2b6b716ce6b28f023c0ab72ed653fffabd237844",
+    "source_binding": "Core targets bind audio plus CMake ownership correction and unchanged selected Core S3 board. Stopwatch targets bind all three reviewed production files. The dated projection supersedes the incomplete old audio-overlay label while preserving it as history."
+  },
+  "four_compile_results": [
+    {
+      "target": "provisions-kitchen-helper-core-s3-lite",
+      "exit_code": 0,
+      "seconds": 41.797,
+      "profile_sha256": "e7280aabe60568409e25759209a3b86432d1f70c93904bacb5f48dbfacdc9037",
+      "generated_config_sha256": "59b2daa4eb2d8d112d7d105e23bee9cf72fcf0939701e5ae2014957ef1ac7fb5",
+      "public_lock_sha256": "1edbf9973b58a2a5da30edce1615fbd03897128542cd8ded64d2e986f97d050d",
+      "elf_sha256": "8fd51c0566830568483c83278e37bf9b0102af0485b159fd30ae64db592a3309"
+    },
+    {
+      "target": "provisions-kitchen-helper-core-s3",
+      "exit_code": 0,
+      "seconds": 128.164,
+      "profile_sha256": "e7280aabe60568409e25759209a3b86432d1f70c93904bacb5f48dbfacdc9037",
+      "generated_config_sha256": "27f7252995a1e1c025ba160bc6bb56e1d41a2d6278154c710bdcfde1b6907a7f",
+      "public_lock_sha256": "1edbf9973b58a2a5da30edce1615fbd03897128542cd8ded64d2e986f97d050d",
+      "elf_sha256": "9f88fda5941a180c5a29bc76939807569dadf37bcb8d8774662121f402688296"
+    },
+    {
+      "target": "plain-stopwatch",
+      "exit_code": 0,
+      "seconds": 124.787,
+      "profile_sha256": "9cce39fbbca6233c50462bda1db0e6ea3f2e018ba84373aadbedb4b409bfe532",
+      "generated_config_sha256": "995175dfebf6e1f63cfb1e227e549a1cf02eb46d190fcdba82580064c153b512",
+      "public_lock_sha256": "1edbf9973b58a2a5da30edce1615fbd03897128542cd8ded64d2e986f97d050d",
+      "elf_sha256": "38618829249947c5d0346848af606c30ee8c0f276163d9515014c787b4a7a7d4"
+    },
+    {
+      "target": "canonical-ring-capture",
+      "exit_code": 0,
+      "seconds": 140.634,
+      "profile_sha256": "a84eebef2d8da3321efaa78f6475d52a25d8f9afe814c0873ff9483cba166eae",
+      "generated_config_sha256": "0360988b0b08917e106753f5dc5fdd4a66b9349cd924de57d563d657d3609299",
+      "public_lock_sha256": "1edbf9973b58a2a5da30edce1615fbd03897128542cd8ded64d2e986f97d050d",
+      "elf_sha256": "e9358f33cf2912557d8428a6b58374a6c6479f69a199455a75e4bc55b2500c7e"
+    }
+  ],
+  "independent_raw_log_checks": [
+    {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-core-s3-fix-20270101/core-s3-elf-after-link.log",
+      "sha256": "9e33e8606d486d160bc16665c88cfbc85c6ef2a7bef7b46dae5487c22ada4d86",
+      "successful_elf_link_lines": 2,
+      "hardware_fact_object_build_lines": 2
+    },
+    {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-stopwatch-guard-fix-20270101/stopwatch-elf.log",
+      "sha256": "038faddec43b3d78ba7b23d3b010b53af9a0a72a8e538a010c826f070250e4b9",
+      "successful_elf_link_lines": 2,
+      "hardware_fact_object_build_lines": 1
+    }
+  ],
+  "hardware_ownership": "Raw Core logs compile two hardware-facts objects across two gateway profiles; Stopwatch log compiles one across plain and Ring. Saved actual source-selection records bind plain=0 and Ring=1 instances. CMake source appears exactly once under GATEWAY_REQUIRED.",
+  "latest_child_elf_independently_rehashed": {
+    "sha256": "e9358f33cf2912557d8428a6b58374a6c6479f69a199455a75e4bc55b2500c7e",
+    "matches_last_ring_result": true
+  },
+  "evidence_limits": [
+    "The earlier three ELF binary hashes are owner-recorded outputs. Their raw logs and result bindings were independently checked; only the latest child Ring ELF was rehashed directly.",
+    "These are disposable pre-checkpoint dirty-source compile/link results, not release/install artifacts or version bindings. No reviewer ESP compilation was performed.",
+    "Fresh child Ring configuration 0360988b and public lock 1edbf997 are explicitly distinct from the original preserved Ring b49e75dd/2d3d397a inputs; do not relabel either result. Original Ring preservation is owner-recorded metadata, not a new private-configuration inspection."
+  ],
+  "checks_carried": {
+    "independent_audio": {
+      "passed": 56,
+      "seconds": 14.569
+    },
+    "independent_board_chord_motor_return": {
+      "passed": 35,
+      "seconds": 15.059
+    },
+    "owner_full_host": {
+      "passed": 411,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 128.011,
+      "wrapper_seconds": 128.223,
+      "source_inputs": 1751,
+      "source_drift": [],
+      "result_sha256": "02b86eee63cd25263dbb71603eb6ecc469a3d050fce7e28d46ce02aef8a26cb1",
+      "raw_log_sha256": "8509bf27bf99d2cbfa89d72907ac8279bc7b912ab60e82ecd7b424b2bc9502cc"
+    },
+    "repeat_tests_or_builds_in_addendum": false
+  },
+  "closed_local_conditions": [
+    "Plain Stopwatch ELF compile/link passed in 124.787 seconds.",
+    "Canonical public Ring capture-profile ELF compile/link passed in 140.634 seconds.",
+    "Previously completed Core S3 Lite 41.797-second and Core S3 normal 128.164-second results remain exact; their CMake/source binding is clarified."
+  ],
+  "open_verified_source_findings": [],
+  "remaining_gates": [
+    "Owner one exact code/evidence feature checkpoint, normal push, clean status and fresh remote/member/recovery readback under root existing authorization.",
+    "Root actual new-head Linux/matrix CI must pass all 181 jobs; prior failed run and old-head successes do not waive this gate.",
+    "Root fresh main/head and exact reviewed-tree source integration with required CI.",
+    "Separate runtime/backend/gateway parity/preflight, deployment, release config/package/signing, installation/readback and physical acceptance authority and evidence."
+  ],
+  "no_authority_transfer": "This review adds no publication, CI-control, merge, runtime, account, service, deployment or device authorization. Root and existing owners retain their recorded gates.",
+  "performed": {
+    "tests_rerun": false,
+    "source_edits": false,
+    "esp_build": false,
+    "dispatch_or_retry": false,
+    "runtime_server": false,
+    "provider": false,
+    "device": false,
+    "publication": false,
+    "deployment": false,
+    "signing": false,
+    "release": false
+  }
+}

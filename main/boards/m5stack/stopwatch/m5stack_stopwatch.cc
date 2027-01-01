@@ -3254,6 +3254,7 @@ private:
     M5IOE1 ioe_;
     Button button1_;
     Button button2_;
+#if CONFIG_PROVISIONS_GATEWAY_REQUIRED
     // Physical edges and the chord window timer all run on ESP_TIMER_TASK; the
     // mutex only keeps the plain chord state honest if that ever changes.
     std::mutex chord_mutex_;
@@ -3269,6 +3270,7 @@ private:
     // are held together again. A ringing timer can still be dismissed.
     std::atomic<bool> orbit_locked_{false};
     static constexpr int64_t kLockHoldUs = ProvisionsStopWatch::ButtonChord::kLockHoldUs;
+#endif
     RoundLcdDisplay* display_;
     StopwatchBacklight* backlight_;
 #if CONFIG_PROVISIONS_GATEWAY_REQUIRED
@@ -3535,6 +3537,7 @@ private:
         backlight_->RestoreBrightness();
     }
 
+#if CONFIG_PROVISIONS_GATEWAY_REQUIRED
     void InitializeTalkChordTimer() {
         esp_timer_create_args_t args = {
             .callback = [](void* arg) {
@@ -3762,6 +3765,7 @@ private:
         }
     }
 
+#endif
     void InitializeButtons() {
 #if CONFIG_PROVISIONS_GATEWAY_REQUIRED
         // Talk and blue together (within ButtonChord::kWindowUs, either order)
@@ -4335,6 +4339,7 @@ public:
 #endif
 };
 
+#if CONFIG_PROVISIONS_GATEWAY_REQUIRED
 void ProvisionsShowTimerFace() {
     auto* display = Board::GetInstance().GetDisplay();
     if (display == nullptr) {
@@ -4400,4 +4405,5 @@ void ProvisionsDismissSpokenFace() {
     static_cast<RoundLcdDisplay*>(display)->DismissSpokenFace();
 }
 
+#endif
 DECLARE_BOARD(M5StackStopwatchBoard);

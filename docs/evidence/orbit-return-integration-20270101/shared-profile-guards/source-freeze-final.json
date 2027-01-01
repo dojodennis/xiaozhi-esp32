@@ -1,0 +1,18 @@
+{
+  "task_id": "OS-07-RETURN-01",
+  "recorded_at_utc": "2027-01-01T09:35:22.941774+00:00",
+  "status": "EXACT_FIVE_FILES_ALL_LOCAL_CHECKS_PASS_PENDING_FINAL_REVIEW_READBACK",
+  "parent": "abc9ce968c0ff3485c2d9d1ed89012ad915ad09e",
+  "manifest_sha256": "f86e219060fc511ec1e6028870be6e2835358b03ebc63d5084d76d0c2090d380",
+  "complete_patch_sha256": "b0d41b9a3d2f40fdfeb1130cf51a419b46714e6817f5a03e3f12d8ef7c9d483f",
+  "initial_pending_freeze_sha256": "198a4f1a45e895c201f09c98cd14fca60f9cf23bfe83e21407b597f624929038",
+  "independent_five_source_review_sha256": "12a449bab3e87a0f90297d6f1fe9d976ec139c92b50b207f4b785f97294a4250",
+  "full_host": "411/411PASS128.011s/wrapper128.223;1751inputsunchanged;OSoutbounddeny",
+  "full_result_sha256": "02b86eee63cd25263dbb71603eb6ecc469a3d050fce7e28d46ce02aef8a26cb1",
+  "full_raw_log_sha256": "8509bf27bf99d2cbfa89d72907ac8279bc7b912ab60e82ecd7b424b2bc9502cc",
+  "independent_targeted": "56audio+35board/chord/motor/RETURN pass underoutbounddeny; all5hashesunchanged",
+  "all_affected_compiles": "CoreS3Lite41.797s/CoreS3128.164s/plainStopwatch124.787s/canonicalRing140.634s ELF-only PASS; no firmwarepackage/sign/device",
+  "compile_projection_sha256": "1f778b5dba3e7ba85c282cc0134072a2fb6875dc501ac421bfa73ac24169a788",
+  "source_head_unchanged": true,
+  "publication": "Root existing reviewedfeaturepublicationauthority; onecompletecheckpoint thenfreezehead fornewactual181-jobCI. No mainmergefromoldfailedrun."
+}

@@ -559,18 +559,22 @@ void AudioService::AudioOutputTask() {
         const auto is_current = [&]() {
             return task->playback_generation == playback_generation_ && !service_stopped_.load()
 #if CONFIG_PROVISIONS_OUTPUT_FENCE_V1
-            && output_work.Allowed() && task->ordinary_owner == ordinary_owner_
+                   && output_work.Allowed() && task->ordinary_owner == ordinary_owner_
 #endif
 #if CONFIG_PROVISIONS_GATEWAY_REQUIRED
-            && ((task->playback_id == 0 && local_feedback_active_) ||
-                (local_recording_press_.load() == 0 &&
-                 local_physical_boundary_.load() == local_output_boundary_.load()))
+                   && (
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+                          (task->playback_id == 0 && local_feedback_active_) ||
+#endif
+                          (local_recording_press_.load() == 0 &&
+                           local_physical_boundary_.load() == local_output_boundary_.load()))
 #endif
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
-            && (timer_output_owner_.load() == 0 || timer_output_owner_.load() == task->playback_id ||
-                (task->playback_id == 0 && local_feedback_active_))
+                   && (timer_output_owner_.load() == 0 ||
+                       timer_output_owner_.load() == task->playback_id ||
+                       (task->playback_id == 0 && local_feedback_active_))
 #endif
-            ;
+                ;
         };
         lock.lock();
         bool current = is_current();

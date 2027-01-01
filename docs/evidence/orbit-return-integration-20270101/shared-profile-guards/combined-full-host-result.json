@@ -1,0 +1,25 @@
+{
+  "task_id": "OS-07-RETURN-01",
+  "recorded_at_utc": "2027-01-01T09:28:12.280164+00:00",
+  "source_base": "abc9ce968c0ff3485c2d9d1ed89012ad915ad09e",
+  "command": [
+    "/usr/bin/sandbox-exec",
+    "-p",
+    "(version 1) (allow default) (deny network-outbound)",
+    "/Users/dojo/Developer/orbit-return-firmware-ci-python-v2-20270101/bin/python",
+    "-B",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "scripts/tests",
+    "-v"
+  ],
+  "exit_code": 0,
+  "seconds": 128.223,
+  "source_input_count": 1751,
+  "input_drift": [],
+  "raw_log_sha256": "8509bf27bf99d2cbfa89d72907ac8279bc7b912ab60e82ecd7b424b2bc9502cc",
+  "expected_tests": 411,
+  "limits": "LocalmacOS native/host checks; actualnewLinux/matrixCI remainsrootgate"
+}

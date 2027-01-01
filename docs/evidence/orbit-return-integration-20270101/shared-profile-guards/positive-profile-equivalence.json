@@ -1,0 +1,18 @@
+{
+  "task_id": "OS-07-RETURN-01",
+  "method": "Preprocessactualcompleteboardbefore/after withonly#include lines removed toavoidSDKheaders; no typecheckclaimed; unchanged code forbothgatewayprofiles",
+  "results": [
+    {
+      "gateway": 1,
+      "local_capture": 0,
+      "preprocessed_board_tokens_byte_identical": true,
+      "sha256": "e87eda61b2bfa553108c4e29522cb57fbd183e07ca6b48b4d6a251dee5ea90ec"
+    },
+    {
+      "gateway": 1,
+      "local_capture": 1,
+      "preprocessed_board_tokens_byte_identical": true,
+      "sha256": "3b12febcac40023ea208480e5f11e7a4ad871047084515a4f1866b0905bbc1ab"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "task_id": "OS-07-RETURN-01",
+  "recorded_at_utc": "2027-01-01T09:15:56.338066+00:00",
+  "phase": "AFTER_AUDIO_GUARD_FIX",
+  "source_head": "abc9ce968c0ff3485c2d9d1ed89012ad915ad09e plusaudio2filedelta",
+  "command": [
+    "/usr/bin/sandbox-exec",
+    "-p",
+    "(version 1) (allow default) (deny network-outbound)",
+    "/Users/dojo/Developer/orbit-return-firmware-ci-python-v2-20270101/bin/python",
+    "-B",
+    "-m",
+    "unittest",
+    "-v",
+    "test_provisions_audio_boundaries",
+    "test_provisions_audio_fence_integration",
+    "test_provisions_core_s3"
+  ],
+  "exit_code": 0,
+  "seconds": 14.132,
+  "raw_log_sha256": "26ec39d769558a4485f7a01c655d08b93452311e124e4b9a9e90fbad26133099",
+  "source_sha256": {
+    "main/audio/audio_service.cc": "1c7cfbb38cce58f6aad883b01320e2401efb15bd0ce51b97bdd69cc109903829",
+    "scripts/tests/test_provisions_audio_boundaries.py": "9a2a227503409f074c426d7d712fcfde0229736d873c66e3bb690f87956b645a"
+  }
+}
