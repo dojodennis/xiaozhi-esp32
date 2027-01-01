@@ -1,0 +1,31 @@
+{
+  "task_id": "OS-07-RETURN-01",
+  "started_at_utc": "2027-01-01T08:01:08.058110+00:00",
+  "source": "c5e515324e5f7f81253ba03525b97c120b70feb6 plus CI-only4file overlay",
+  "checkout": "/Users/dojo/Developer/orbit-return-firmware-clean-ci-v2-20270101",
+  "exit_code": 0,
+  "seconds": 127.608,
+  "command": [
+    "/usr/bin/sandbox-exec",
+    "-p",
+    "(version 1) (allow default) (deny network-outbound)",
+    "/Users/dojo/Developer/orbit-return-firmware-ci-python-v2-20270101/bin/python",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "scripts/tests",
+    "-v"
+  ],
+  "owned_new_venv": true,
+  "owner_python_or_project_caches_copied": false,
+  "project_build_and_sdkconfig_absent": true,
+  "only_managed_input_files": {
+    "managed_components/78__xiaozhi-fonts/src/font_noto_sans_basic_30_4.c": "175e91f910a0034c83eb8353397e47ccfdfd3f7f0b28e40f0c989cc47770cc24",
+    "managed_components/espressif__cjson/cJSON/cJSON.c": "607e756460fa0de37d20a7a9181f2de29c97bfb7ce5a0e6c2f548243836cd852",
+    "managed_components/espressif__cjson/cJSON/cJSON.h": "25b0145150d500498e4d209cec69c18c42cf818bffcc54690be3b895a2a16dee"
+  },
+  "full_suite_outbound_network_denied": true,
+  "python_render_dependencies": "Tested pinned requirements-host.txt installed into fresh owned venv from explicit public PyPI index",
+  "log": "clean-ci-v2-host-tests.log"
+}

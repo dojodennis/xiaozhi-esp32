@@ -1,0 +1,38 @@
+{
+  "task_id": "OS-07-RETURN-01",
+  "date_utc": "2027-01-01T08:02:01.399919+00:00",
+  "status": "FROZEN4FILE_SUPPLEMENT_CLEAN408_PASS_PENDING_INDEPENDENT_GO",
+  "parent": "c5e515324e5f7f81253ba03525b97c120b70feb6",
+  "source154_unchanged": true,
+  "patch_sha256": "04299647a872c8859c72d74fa32f7808025fed65e396d9b649cbb95d87fd9dd3",
+  "manifest_sha256": "6112204ff21e6b5fb51bdb3d6a9ffa48182186b3a8254b5a44bf0ed719075c50",
+  "source_archives": {
+    "espressif/cjson1.7.19~2": {
+      "component_hash": "e788323270d90738662d66fffa910bfe1fba019bba087f01557e70c40485b469",
+      "archive_sha256": "2e13f18fa612d85eeec4001dee87b246beac64cf019bc28d4c4e2e1910adc7f1"
+    },
+    "78/xiaozhi-fonts2.0.0": {
+      "component_hash": "3f4f9fa5dcb703208bf22e46a185bb2b4cc9d002b9474b90f7c77e55e0ac541a",
+      "archive_sha256": "c0037519e1a0d0145e7aed5bd26f399d88de175c8c6f018b5a8def136ecf5321"
+    }
+  },
+  "render_dependencies": "CairoSVG2.9.0/Pillow12.1.1 and tested complete9-package transitive lock; ephemeral CI/owned venv only; native Cairo runtime declared",
+  "ci_python_compatibility": "Official SDK7101770d tools/docker/Dockerfile FROM ubuntu24.04 provides Python3.12; lock requires at most Python3.11",
+  "workflow_change": "Native g++/OpenSSL/Node/Cairo+venv tooling and pinned isolated venv/input setup before same complete unittest discovery. Trigger/jobs/matrix/signature/security/release behavior unchanged. SDK matrix selection keeps original Python environment.",
+  "red_run_correction": "Initial clean408 run passed bootstrap but failed dynamic generate_orbit_crest import due missing cairosvg; red log/result preserved with stdlib-incomplete suffix; no geometry test skipped.",
+  "clean_validation": {
+    "tests": 408,
+    "passed": 408,
+    "failed": 0,
+    "test_seconds": 127.388,
+    "wrapper_seconds": 127.608,
+    "result_sha256": "4855cac2df1f37c5f4196346d9976eec9164ecc20789a1a2068ebf80cfcff624",
+    "log_sha256": "dbbf6272b9c6f97525c7ff852d1d82dad1c10e29b2f3de12d9eefc953f528200",
+    "fresh_checkout_no_build_or_sdkconfig_or_owner_cache": true,
+    "fresh_owned_venv": true,
+    "only3managed_inputs": true,
+    "full_suite_outbound_denied": true,
+    "linux_ci_not_yet_run": true
+  },
+  "verified_at_utc": "2027-01-01T08:04:39.748539+00:00"
+}
