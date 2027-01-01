@@ -123,7 +123,7 @@ struct AudioService {
  std::atomic<uint32_t> local_recording_press_{0},timer_output_owner_{0},local_input_press_{0},local_prepared_press_{0},local_physical_boundary_{0},local_output_boundary_{0};
  std::mutex local_recording_mutex_,audio_queue_mutex_,input_resampler_mutex_;std::condition_variable audio_queue_cv_;
  std::deque<int> audio_decode_queue_{1},audio_playback_queue_{2,3},audio_testing_queue_;
- std::string_view local_feedback_;bool local_feedback_active_=false,output_in_flight_=false;uint32_t playback_generation_=0;
+ std::string_view local_feedback_;bool local_feedback_active_=false,output_in_flight_=false;std::atomic<uint32_t> local_feedback_errors_{0};uint32_t playback_generation_=0;
  Event event;Event* event_group_=&event;Codec codec;Codec* codec_=&codec;Engine engine;Engine* audio_engine_=&engine;void* input_resampler_=this;
  struct {std::function<void(uint32_t,const int16_t*,size_t,size_t)> on_recording_audio;std::function<void(uint32_t)> on_recording_error,on_recording_ready;}callbacks_;
  std::atomic<bool> hold_read{false},read_entered{false},release_read{false};
@@ -302,7 +302,7 @@ int main(){
                                   "void AudioService::StopLocalRecording(", "bool AudioService::IsLocalRecordingClosed(",
                                   "bool AudioService::IsLocalInputIdle(", "bool AudioService::IsLocalRecordingReady("))))
 
-    def output_task_program(self):
+    def output_task_program(self, local_capture=True):
         program = r'''
 #include <atomic>
 #include <cassert>
@@ -318,7 +318,7 @@ int main(){
 #include <vector>
 using namespace std::chrono_literals;
 #define CONFIG_PROVISIONS_GATEWAY_REQUIRED 1
-#define CONFIG_PROVISIONS_LOCAL_CAPTURE 1
+#define CONFIG_PROVISIONS_LOCAL_CAPTURE __LOCAL_CAPTURE__
 #define CONFIG_USE_SERVER_AEC 0
 #define ESP_LOGW(...) ((void)0)
 constexpr int AUDIO_POWER_CHECK_INTERVAL_MS=1000,AS_EVENT_LOCAL_RECORDING_RUNNING=1;
@@ -335,9 +335,13 @@ struct Codec{
 struct AudioService{
  std::mutex audio_queue_mutex_,local_recording_mutex_;std::condition_variable audio_queue_cv_;
  std::deque<std::unique_ptr<AudioTask>> audio_playback_queue_;std::deque<int> audio_decode_queue_;
- std::atomic<bool> service_stopped_{false};std::atomic<uint32_t> local_recording_press_{0},timer_output_owner_{0},local_prepared_press_{0},local_physical_boundary_{0},local_output_boundary_{0};
- bool output_in_flight_=false,decode_in_flight_=false,playback_drained_notified_=false,local_feedback_active_=false;
- uint32_t playback_generation_=5;std::string_view local_feedback_;
+ std::atomic<bool> service_stopped_{false};std::atomic<uint32_t> local_recording_press_{0},local_prepared_press_{0},local_physical_boundary_{0},local_output_boundary_{0};
+ bool output_in_flight_=false,decode_in_flight_=false,playback_drained_notified_=false;
+ uint32_t playback_generation_=5;
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+ std::atomic<uint32_t> timer_output_owner_{0},local_feedback_errors_{0};
+ bool local_feedback_active_=false;std::string_view local_feedback_;
+#endif
  Codec codec;Codec* codec_=&codec;int audio_power_timer_=0,event_group_=0;
  struct{std::function<void()> on_playback_drained;std::function<void(uint32_t)> on_playback_error;std::function<void(uint32_t,uint32_t)> on_playback_progress;}callbacks_;
  struct{uint32_t playback_count=0;}debug_statistics_;std::chrono::steady_clock::time_point last_output_time_;
@@ -373,7 +377,7 @@ int main(){
   a.stop();output.join();assert(a.codec.writes==1&&a.debug_statistics_.playback_count==0&&a.audio_playback_queue_.empty());}
 }
 '''
-        return program.replace("__METHODS__", "\n".join(method("main/audio/audio_service.cc", signature)
+        return program.replace("__LOCAL_CAPTURE__", "1" if local_capture else "0").replace("__METHODS__", "\n".join(method("main/audio/audio_service.cc", signature)
                 for signature in ("void AudioService::AudioOutputTask()", "void AudioService::StartLocalRecording(",
                                   "void AudioService::FenceLocalRecording(", "void AudioService::ReleaseLocalRecordingFence(",
                                   "void AudioService::ReconcileLocalRecording(",
@@ -382,6 +386,67 @@ int main(){
 
     def test_actual_output_task_checks_final_ownership_and_physical_drain(self):
         run_cpp(self.output_task_program())
+
+    def test_actual_gateway_only_output_task_omits_capture_members(self):
+        # Both Core S3 variants require the gateway but cannot enable the
+        # Stopwatch-only local journal. Do not invent feedback members here.
+        run_cpp(self.output_task_program(local_capture=False))
+
+    def test_actual_output_predicate_supported_feature_states(self):
+        header = (ROOT / "main/audio/audio_service.h").read_text()
+
+        def block(symbol, declaration):
+            return next(value for value in re.findall(
+                rf"#if {symbol}\n.*?#endif", header, re.S) if declaration in value)
+
+        fields = "\n".join((
+            re.search(r"(?m)^    uint32_t playback_generation_.*;", header)[0],
+            re.search(r"(?m)^    std::atomic<bool> service_stopped_.*;", header)[0],
+            block("CONFIG_PROVISIONS_GATEWAY_REQUIRED", "std::mutex local_recording_mutex_;"),
+            block("CONFIG_PROVISIONS_LOCAL_CAPTURE", "std::atomic<uint32_t> timer_output_owner_{0};"),
+            block("CONFIG_PROVISIONS_LOCAL_CAPTURE", "bool local_feedback_active_ = false;"),
+        ))
+        output = method("main/audio/audio_service.cc", "void AudioService::AudioOutputTask()")
+        predicate = "const auto is_current" + output.split("const auto is_current", 1)[1].split("};", 1)[0] + "};"
+        program = r'''
+#include <atomic>
+#include <cassert>
+#include <cstdint>
+#include <mutex>
+#include <string_view>
+#define CONFIG_PROVISIONS_OUTPUT_FENCE_V1 0
+struct OggDemuxer {};
+struct Task { uint32_t playback_generation=0,playback_id=0; };
+struct AudioService {
+__FIELDS__
+ bool current(Task& value) { auto* task=&value; __PREDICATE__ return is_current(); }
+};
+int main() {
+ AudioService a;Task task;a.service_stopped_=false;assert(a.current(task));
+ ++task.playback_generation;assert(!a.current(task));--task.playback_generation;
+ a.service_stopped_=true;assert(!a.current(task));a.service_stopped_=false;
+#if CONFIG_PROVISIONS_GATEWAY_REQUIRED
+ a.local_recording_press_=1;assert(!a.current(task));a.local_recording_press_=0;
+ a.local_physical_boundary_=1;assert(!a.current(task));
+ a.local_output_boundary_=1;assert(a.current(task));
+#endif
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+ a.timer_output_owner_=7;task.playback_id=8;assert(!a.current(task));
+ task.playback_id=7;assert(a.current(task));
+ a.local_recording_press_=1;assert(!a.current(task));
+ a.local_feedback_active_=true;task.playback_id=0;assert(a.current(task));
+ task.playback_id=8;assert(!a.current(task));task.playback_id=0;
+ ++task.playback_generation;assert(!a.current(task));--task.playback_generation;
+ a.service_stopped_=true;assert(!a.current(task));a.service_stopped_=false;
+#endif
+}
+'''
+        for gateway, capture in ((0, 0), (1, 0), (1, 1)):
+            with self.subTest(gateway=gateway, local_capture=capture):
+                defines = (f"#define CONFIG_PROVISIONS_GATEWAY_REQUIRED {gateway}\n"
+                           f"#define CONFIG_PROVISIONS_LOCAL_CAPTURE {capture}\n")
+                run_cpp(defines + program.replace("__FIELDS__", fields).replace(
+                    "__PREDICATE__", predicate))
 
     def test_output_harness_stop_serializes_notification_with_actual_task_wait(self):
         # Stop must serialize its predicate and notification with the queue mutex,

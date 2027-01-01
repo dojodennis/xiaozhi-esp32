@@ -1,0 +1,40 @@
+{
+  "task_id": "OS-07-RETURN-01",
+  "recorded_at_utc": "2027-01-01T08:00:22.211645+00:00",
+  "source": "c5e515324e5f7f81253ba03525b97c120b70feb6 plus CI-only4file overlay",
+  "checkout": "/Users/dojo/Developer/orbit-return-firmware-clean-ci-v2-20270101",
+  "before_bootstrap": {
+    "managed_components_absent": true,
+    "build_absent": true,
+    "sdkconfig_absent": true
+  },
+  "new_owned_venv": "/Users/dojo/Developer/orbit-return-firmware-ci-python-v2-20270101",
+  "system_site_packages": false,
+  "owner_cache_copied": false,
+  "public_python_versions": {
+    "CairoSVG": "2.9.0",
+    "Pillow": "12.1.1",
+    "cairocffi": "1.7.1",
+    "cffi": "2.1.1",
+    "cssselect2": "0.10.1",
+    "defusedxml": "0.7.1",
+    "pycparser": "3.12",
+    "tinycss2": "1.5.1",
+    "webencodings": "0.6.1"
+  },
+  "requires_python": {
+    "CairoSVG": ">=3.10",
+    "Pillow": ">=3.10",
+    "cairocffi": ">=3.8",
+    "cffi": ">=3.10",
+    "cssselect2": ">=3.10",
+    "defusedxml": ">=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*",
+    "pycparser": ">=3.11",
+    "tinycss2": ">=3.10",
+    "webencodings": ">=3.10"
+  },
+  "native_cairo": "1.18.4 (existing host runtime; CI installs ephemeral libcairo2)",
+  "host_global_installs": false,
+  "requirements_sha256": "b4e65faea54b129bfb14384d6f8738e05219dbca6db6f20e4f77fb95ad7f6974",
+  "previous_red_run": "clean-ci-host-tests-stdlib-incomplete.log; dynamic crest helper requires CairoSVG/Pillow and native Cairo"
+}

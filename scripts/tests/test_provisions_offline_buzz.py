@@ -194,7 +194,8 @@ int main() {
         alarm_output = board.split("SetTimerAlarmOutputCallback", 1)[1].split(
             "RegisterProvisionsTimerSnapshotCallback", 1)[0]
         self.assertIn("motor_alarm_active_.store(active);", alarm_output)
-        self.assertIn("active ? HIGH : LOW", alarm_output)
+        self.assertIn("ioe_.digitalWrite(IOE_PIN_MOTOR, HIGH)", alarm_output)
+        self.assertIn("ioe_.digitalWrite(IOE_PIN_MOTOR, LOW)", alarm_output)
         self.assertIn("InitializeHapticTimer();", board)
         self.assertIn('.name = "orbit_haptic"', board)
         pulse = method(board, "bool PulseHaptic(uint32_t duration_ms) override")
@@ -224,7 +225,9 @@ struct Ioe {
     void digitalWrite(int pin, int level) { assert(pin == IOE_PIN_MOTOR); writes.push_back(level); }
 };
 
+#include "provisions_local_capture_feedback.h"
 struct BoardUnderTest {
+    provisions::LocalCapturePulse capture_haptic_pulse_;
     Ioe ioe_;
     esp_timer_handle_t haptic_timer_ = &timer_slot;
     std::atomic<bool> motor_alarm_active_{false};

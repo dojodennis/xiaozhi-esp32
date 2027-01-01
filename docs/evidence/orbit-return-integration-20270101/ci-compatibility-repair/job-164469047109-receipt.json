@@ -1,0 +1,11 @@
+{
+  "job_id": 164469047109,
+  "job_url": "https://github.com/dojodennis/xiaozhi-esp32/actions/runs/53112397346/job/164469047109",
+  "downloaded_at_utc": "2027-01-01T08:25:34.373794+00:00",
+  "raw_bytes": 362652,
+  "raw_sha256": "6ab16143c5c5a4220fe9dfd36717549a43ba1476445d6063533335c29fd6383e",
+  "gzip": "job-164469047109-korvo.log.gz",
+  "gzip_sha256": "aaa972bfc499d555ace4de841fc36c596f98a32c7fa80b8632dadb4de08c668d",
+  "finding": "78/uart-uhci0.3.3 uart_uhci.cc:204 gdma_get_alignment_constraints undeclared underIDFv6.1.1-1293-g4e84ea1223f",
+  "scope": "Read-only observed candidate failure; baseline attribution not proved"
+}

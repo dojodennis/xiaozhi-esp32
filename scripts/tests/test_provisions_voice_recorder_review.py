@@ -62,6 +62,7 @@ void esp_opus_enc_close(void*);
 ''',
 }
 HEADERS["esp_heap_caps.h"] += "\nvoid* heap_caps_calloc(size_t,size_t,unsigned);\n"
+HEADERS["nvs.h"] += "\nesp_err_t nvs_erase_key(nvs_handle_t,const char*);\n"
 HEADERS["psa/crypto.h"] += """
 constexpr unsigned PSA_ALG_SHA_256=30;
 int psa_hash_compute(unsigned,const uint8_t*,size_t,uint8_t*,size_t,size_t*);
@@ -75,6 +76,7 @@ PRELUDE = r'''
 #include <condition_variable>
 #include <thread>
 std::function<void()> read_hook;
+bool partial_discard_erase=false;
 '''
 SUPPORT = fixture.PROGRAM.split("int main() {")[0].replace(
     "bytes==VoiceOutbox::kMaxFrameBytes && caps==",
@@ -92,6 +94,17 @@ SUPPORT = SUPPORT.replace('if(state.bad("set_blob"))return ESP_FAIL;', 'std::str
 SUPPORT = SUPPORT.replace('aad==108 || aad==16', 'aad==108 || aad==136 || aad==16')
 SUPPORT = SUPPORT.replace('if(state.bad("read")) return ESP_FAIL;', 'if(read_hook){auto hook=std::move(read_hook);hook();}if(state.bad("read")) return ESP_FAIL;')
 SUPPORT = SUPPORT.replace('struct State {', 'struct AdapterState {').replace('State state;', 'AdapterState state;').replace('state=State{};', 'state=AdapterState{};')
+SUPPORT = SUPPORT.replace('for(auto& item:state.pending)state.nvs[item.first]=item.second;',
+    'for(auto& item:state.pending){if(item.second.empty())state.nvs.erase(item.first);else state.nvs[item.first]=item.second;}')
+SUPPORT = SUPPORT.replace('if(state.bad("erase"))return ESP_FAIL;',
+    'if(state.bad("erase")){if(partial_discard_erase)memset(state.flash.data()+offset,255,8192);return ESP_FAIL;}')
+SUPPORT += r'''
+esp_err_t nvs_erase_key(nvs_handle_t handle,const char* key) {
+ if(state.bad("erase_key"))return ESP_FAIL;
+ std::string scoped=(handle&0x80000000u)?std::string("dictation/")+key:key;
+ state.pending[scoped]={};return ESP_OK;
+}
+'''
 
 WORKER = r'''
 struct TestTask {
@@ -109,6 +122,17 @@ bool hold_replay=false;
 bool fail_encoder=false;
 bool pause_worker=false;
 std::function<void(VoiceRecorder::Result)> notify_hook;
+namespace provisions {
+std::function<void()> before_dictation_control;
+void TestBeforeDictationControl() {
+    if(before_dictation_control) {
+        auto hook=std::move(before_dictation_control);before_dictation_control={};hook();
+    }
+}
+}
+size_t notice_count(VoiceRecorder::Result result) {
+    return std::count_if(notices.begin(),notices.end(),[&](const auto& notice){return notice.first==result;});
+}
 int xTaskCreate(void(*function)(void*),const char*,unsigned,void* argument,unsigned,TaskHandle_t* handle) {
     assert(!task);task=new TestTask;*handle=task;
     task->thread=std::thread([=]{current_task=task;function(argument);});return pdPASS;
@@ -173,7 +197,7 @@ void record(VoiceRecorder& recorder,uint32_t press,uint64_t captured=17887123456
 }
 void replay(VoiceRecorder& recorder){recorder.RequestReplay();drain();}
 void fresh() {
-    assert(!held&&!task);assert(!read_hook);reset();clock_us=0;notices.clear();offered.clear();hold_replay=false;fail_encoder=false;
+    assert(!held&&!task);assert(!read_hook);reset();clock_us=0;notices.clear();offered.clear();hold_replay=false;fail_encoder=false;partial_discard_erase=false;
 }
 void acknowledge(VoiceRecorder& recorder,const VoiceCaptureReceipt& receipt) {
     assert(recorder.Acknowledge(receipt));drain();
@@ -242,6 +266,31 @@ void normal_cases() {
     }
     join();
     std::cout<<"Recorder worker exact receipts, retry silence, restart, scope and full-store cases passed\n";
+}
+
+void lite_consumed_cases() {
+    fresh();
+    {
+        VoiceRecorder recorder;initialize(recorder);authorize(recorder);record(recorder,1);replay(recorder);
+        const auto original=offered.back().receipt;
+        for(int field=0;field<8;++field) {
+            auto receipt=original;receipt.consumed=true;
+            if(field==0)receipt.capture.request_id[1]^=1;
+            if(field==1)receipt.capture.conversation_id[1]^=1;
+            if(field==2)receipt.capture.source_request_id[1]^=1;
+            if(field==3)++receipt.capture.source_revision;
+            if(field==4)++receipt.capture.captured_unix_ms;
+            if(field==5)++receipt.capture.packet_count;
+            if(field==6)++receipt.bytes;
+            if(field==7)receipt.digest[0]^=1;
+            acknowledge(recorder,receipt);assert(recorder.PendingCount()==1);
+        }
+        auto consumed=original;consumed.consumed=true;acknowledge(recorder,consumed);
+        assert(recorder.PendingCount()==0);
+        assert(notices.back()==std::make_pair(VoiceRecorder::Result::Consumed,uint32_t(1)));
+    }
+    join();
+    std::cout<<"Lite completion removes only the exact ordinary capture\n";
 }
 void context_cases() {
     // A failed preparation has not displayed the new answer or changed RAM.
@@ -378,6 +427,52 @@ void explicit_retry_cases() {
 }
 
 
+void bounded_offer_cases() {
+    fresh();
+    {
+        VoiceRecorder recorder;initialize(recorder);authorize(recorder);record(recorder,1);
+        replay(recorder);assert(offered.size()==1&&offered[0].press==1);auto original=offered[0].receipt;
+        clock_us=30000000;replay(recorder);clock_us=60000000;replay(recorder);assert(offered.size()==3);
+        clock_us=90000000;replay(recorder);clock_us=900000000;replay(recorder);
+        assert(offered.size()==3); // Three automatic offers, then the loop stops.
+        assert(recorder.PendingCount()==1&&!recorder.NeedsAttention()&&!recorder.HasFault()); // Kept, not an error.
+        acknowledge(recorder,original);assert(recorder.PendingCount()==1); // A processing receipt never erases.
+        acknowledge(recorder,challenge(original));assert(recorder.CanRetry()&&recorder.RequestRetry());drain();
+        assert(offered.size()==4&&offered.back().retry_token[0]==91); // An explicit retry is not budgeted.
+        auto durable=original;durable.durable=true;acknowledge(recorder,durable);assert(recorder.PendingCount()==0);
+        // A needs_attention receipt retires a new recording at once: kept in flash,
+        // never re-offered, and not a fault that holds the face on an error.
+        record(recorder,2);replay(recorder);assert(offered.size()==5);auto second=offered.back().receipt;
+        auto retired=second;retired.needs_attention=true;acknowledge(recorder,retired);
+        clock_us=2000000000;replay(recorder);assert(offered.size()==5);
+        assert(recorder.PendingCount()==1&&recorder.NeedsAttention()&&!recorder.HasFault());
+    }
+    join();
+    fresh();
+    {
+        // Full ordinary journals preserve every unacknowledged recording.
+        VoiceRecorder recorder;initialize(recorder);authorize(recorder);
+        for(uint32_t press=1;press<=4;++press) {
+            record(recorder,press);replay(recorder);
+            auto retired=offered.back().receipt;retired.needs_attention=true;
+            acknowledge(recorder,retired);
+        }
+        assert(recorder.PendingCount()==4&&recorder.NeedsAttention());
+        const auto retained=state.flash;const auto erases=state.erases;
+        record(recorder,5);
+        assert(recorder.PendingCount()==4&&state.flash==retained&&state.erases==erases);
+        assert(notices.back()==std::make_pair(VoiceRecorder::Result::Failed,uint32_t(5)));
+        // An explicit retry remains available without freeing or changing a slot.
+        auto receipt=offered.front().receipt;acknowledge(recorder,challenge(receipt));
+        assert(recorder.RequestRetry());drain();
+        record(recorder,6);
+        assert(recorder.PendingCount()==4&&state.flash==retained&&state.erases==erases);
+        assert(notices.back()==std::make_pair(VoiceRecorder::Result::Failed,uint32_t(6)));
+    }
+    join();
+    std::cout<<"Bounded automatic offers and needs_attention retirement cases passed\n";
+}
+
 void queued_retry_scope_case() {
     fresh();
     {
@@ -452,6 +547,7 @@ void dictation_cases() {
         assert(!recorder.CanDictate(2,context().conversation_id,1788712345678LL));
         {std::lock_guard<std::mutex> lock(task->mutex);pause_worker=false;task->changed.notify_all();}
         drain();
+        assert(notice_count(VoiceRecorder::Result::DictationRecorded)==1);
         const auto stopped=recorder.DictationRecord();
         assert(stopped.count==1&&stopped.frozen_count==1&&stopped.pending_revision==1&&stopped.pending==dictation::Action::Stop);
         assert(stopped.segments[0].samples==160&&stopped.segments[0].request_id==request);
@@ -466,6 +562,7 @@ void dictation_cases() {
         assert(recorder.DictationRecord().pending==dictation::Action::Stop&&recorder.DictationRecord().count==1);
         dictation_ack(recorder,dictation::State::Stopped);assert(recorder.DictationRecord().control_revision==2);
         replay(recorder);auto receipt=offered.back().receipt;receipt.durable=true;
+        assert(notice_count(VoiceRecorder::Result::DictationRecorded)==1); // Upload replay cannot repeat the local cue.
         state.fail="set_blob";state.fail_n=0;acknowledge(recorder,receipt);
         assert(recorder.PendingCount()==1&&recorder.DictationFaulted()&&!recorder.DictationRecord().segments[0].terminal);
         state.fail.clear();acknowledge(recorder,receipt);assert(!recorder.DictationFaulted());
@@ -490,9 +587,11 @@ void dictation_cases() {
         begin_dictation(recorder,1);request=recorder.DictationRecord().segments[0].request_id;
         int16_t pcm[160]{};assert(recorder.Append(1,pcm,160,1));state.fail="write";state.fail_n=0;
         recorder.Release(1);assert(recorder.RequestDictationControl(dictation::Action::Stop));drain();
+        assert(notice_count(VoiceRecorder::Result::DictationRecorded)==0);
         assert(recorder.DictationFaulted()&&recorder.DictationBusy()&&recorder.DictationRecord().frozen_count==1);
         assert(recorder.DictationRecord().segments[0].request_id==request);
         state.fail.clear();clock_us+=31000000;replay(recorder);
+        assert(notice_count(VoiceRecorder::Result::DictationRecorded)==1);
         assert(!recorder.DictationFaulted()&&!recorder.DictationBusy()&&recorder.PendingCount()==1);
         assert(offered.back().receipt.capture.request_id==request&&offered.back().receipt.capture.sample_count==160);
     }
@@ -507,11 +606,215 @@ void dictation_cases() {
         assert(recorder.RequestDictationControl(dictation::Action::Stop));
         {std::lock_guard<std::mutex> lock(task->mutex);pause_worker=false;task->changed.notify_all();}
         drain();assert(recorder.DictationRecord().count==0&&recorder.DictationRecord().frozen_count==0&&!recorder.DictationBusy());
+        assert(notice_count(VoiceRecorder::Result::DictationRecorded)==0);
     }
     join();
     std::cout<<"Dictation worker reservation, cap, Stop sealing, exact retry and restart cases passed\n";
 }
-int main(){normal_cases();context_cases();explicit_retry_cases();queued_retry_scope_case();dictation_ack_stop_race();dictation_cases();}
+void continuous_dictation_cases() {
+  for(bool empty:{false,true}) {
+    fresh();
+    {
+      VoiceRecorder recorder;initialize(recorder);authorize(recorder);
+      assert(recorder.RequestDictationControl(dictation::Action::Start));drain();
+      dictation_ack(recorder,dictation::State::Open);recorder.SetContinuousDictation(true);
+      begin_dictation(recorder,1);drain();assert(recorder.DictationRecord().count==2);
+      int16_t pcm[160];std::fill_n(pcm,160,123);
+      if(!empty) {
+        for(unsigned i=0;i<1000;++i)assert(recorder.Append(1,pcm,160,1));
+        assert(!recorder.DictationCapped(1));
+        // Second buffer accepts the very next sample block while the first
+        // one is being encoded. The worker then reserves the third ordinal.
+        assert(recorder.Append(1,pcm,160,1));drain();
+        assert(recorder.DictationRecord().count==3&&recorder.PendingCount()==1);
+        assert(recorder.DictationBusy()&&!recorder.DictationFaulted());
+      }
+      recorder.SetContinuousDictation(false);recorder.Release(1);
+      assert(recorder.RequestDictationControl(dictation::Action::Stop));drain();
+      const auto r=recorder.DictationRecord();
+      assert(!recorder.DictationFaulted()&&!recorder.DictationBusy());
+      assert(r.pending==dictation::Action::Stop&&r.frozen_count==(empty?0u:2u));
+      assert(r.count==r.frozen_count);
+      if(!empty)assert(r.segments[0].samples==160000&&r.segments[1].samples==160);
+    }
+    join();
+  }
+  fresh();
+  {
+    VoiceRecorder recorder;initialize(recorder);authorize(recorder);
+    assert(recorder.RequestDictationControl(dictation::Action::Start));drain();
+    dictation_ack(recorder,dictation::State::Open);recorder.SetContinuousDictation(true);
+    begin_dictation(recorder,1);drain();int16_t pcm[160]{};
+    for(unsigned part=0;part<4;++part) {
+      for(unsigned i=0;i<1000;++i)assert(recorder.Append(1,pcm,160,1));
+      assert(recorder.DictationCapped(1)==(part==3));drain();
+    }
+    assert(recorder.PendingCount()==4&&recorder.DictationRecord().count==4);
+    recorder.SetContinuousDictation(false);recorder.Release(1);
+    assert(recorder.RequestDictationControl(dictation::Action::Stop));drain();
+    assert(recorder.DictationRecord().frozen_count==4&&!recorder.DictationFaulted());
+  }
+  join();
+  for(unsigned blocks:{1000u,1001u}) {
+  fresh();
+  {
+    VoiceRecorder recorder;initialize(recorder);authorize(recorder);
+    assert(recorder.RequestDictationControl(dictation::Action::Start));drain();
+    dictation_ack(recorder,dictation::State::Open);recorder.SetContinuousDictation(true);
+    begin_dictation(recorder,1);drain();int16_t pcm[160]{};
+    {std::lock_guard<std::mutex> lock(task->mutex);pause_worker=true;}
+    fail_encoder=true;
+    for(unsigned i=0;i<blocks;++i)assert(recorder.Append(1,pcm,160,1));
+    {std::lock_guard<std::mutex> lock(task->mutex);pause_worker=false;task->changed.notify_all();}
+    drain();assert(recorder.DictationFaulted());
+    recorder.SetContinuousDictation(false);recorder.Release(1);
+    assert(recorder.RequestDictationControl(dictation::Action::Stop));drain();
+    const unsigned expected=blocks==1000?1:2;
+    assert(recorder.DictationRecord().frozen_count==expected&&recorder.PendingCount()==0);
+    fail_encoder=false;clock_us+=30000001;recorder.RequestReplay();drain();
+    const auto r=recorder.DictationRecord();
+    assert(!recorder.DictationFaulted()&&recorder.PendingCount()==expected);
+    assert(r.segments[0].samples==160000);
+    if(expected==2)assert(r.segments[1].samples==160&&r.segments[0].request_id!=r.segments[1].request_id);
+  }
+  join();
+  }
+  std::cout<<"Continuous reserved rollover, immediate next block and empty-tail stop cases passed\n";
+}
+void continuous_stop_publication_race() {
+  for(unsigned blocks:{1000u,1001u}) {
+    fresh();
+    {
+      VoiceRecorder recorder;initialize(recorder);authorize(recorder);
+      assert(recorder.RequestDictationControl(dictation::Action::Start));drain();
+      dictation_ack(recorder,dictation::State::Open);recorder.SetContinuousDictation(true);
+      begin_dictation(recorder,1);drain();int16_t pcm[160]{};
+      {std::lock_guard<std::mutex> lock(task->mutex);pause_worker=true;}
+      fail_encoder=true;
+      for(unsigned i=0;i<blocks;++i)assert(recorder.Append(1,pcm,160,1));
+      {std::lock_guard<std::mutex> lock(task->mutex);pause_worker=false;task->changed.notify_all();}
+      drain();assert(recorder.DictationFaulted());
+      // Deterministically publish the real public Release + Stop precisely
+      // after the worker's second cleanup but before it snapshots controls.
+      before_dictation_control=[&](){
+        recorder.SetContinuousDictation(false);recorder.Release(1);
+        assert(recorder.RequestDictationControl(dictation::Action::Stop));
+      };
+      recorder.RequestReplay();drain();const unsigned expected=blocks==1000?1:2;
+      assert(recorder.DictationRecord().frozen_count==expected);
+      fail_encoder=false;clock_us+=30000001;recorder.RequestReplay();drain();
+      const auto r=recorder.DictationRecord();
+      assert(!recorder.DictationFaulted()&&r.frozen_count==expected&&recorder.PendingCount()==expected);
+      assert(r.segments[0].samples==160000);
+      if(expected==2)assert(r.segments[1].samples==160);
+    }
+    join();
+  }
+  std::cout<<"Stop publication after rollover cleanup preserves exact sampled manifest\n";
+}
+void discarded_recording_cases() {
+ for(const std::string phase:{"success","intent_write","partial_erase","journal_clear","intent_clear","journal_commit"}) {
+  fresh();VoiceId discarded;std::vector<uint8_t> unrelated;
+  {
+   VoiceRecorder recorder;initialize(recorder);authorize(recorder,context(77));record(recorder,1);
+   unrelated.assign(state.flash.begin()+tail,state.flash.begin()+tail+VoiceOutbox::kSlotBytes);
+   authorize(recorder);
+   assert(recorder.RequestDictationControl(dictation::Action::Start));drain();
+   dictation_ack(recorder,dictation::State::Open);recorder.SetContinuousDictation(true);
+   begin_dictation(recorder,2);drain();int16_t pcm[160]{};
+   for(unsigned i=0;i<1001;++i)assert(recorder.Append(2,pcm,160,1));
+   drain();
+   discarded=recorder.DictationRecord().id;assert(recorder.PendingCount()==2);
+   // Power loss: volatile active/armed parts disappear, durable audio stays.
+  }
+  join();
+  {
+   VoiceRecorder recorder;initialize(recorder);assert(recorder.DictationFaulted());
+   const auto before=state.flash;auto wrong=discarded;wrong[0]^=1;
+   assert(!recorder.RequestDiscardedDictation(wrong));drain();assert(state.flash==before);
+   assert(recorder.DictationRecord().id==discarded&&recorder.PendingCount()==2);
+   if(phase=="intent_write"){state.fail="set_blob";state.fail_n=0;}
+   if(phase=="partial_erase"){state.fail="erase";state.fail_n=0;partial_discard_erase=true;}
+   if(phase=="journal_clear"){state.fail="erase_key";state.fail_n=0;}
+   if(phase=="intent_clear"){state.fail="erase_key";state.fail_n=state.calls["erase_key"]+2;}
+   if(phase=="journal_commit"){state.fail="commit";state.fail_n=state.calls["commit"]+2;}
+   assert(recorder.RequestDiscardedDictation(discarded));drain();
+   assert(std::equal(unrelated.begin(),unrelated.end(),state.flash.begin()+tail));
+   if(phase!="success") {
+    assert(recorder.DictationDiscardPending()&&recorder.DictationFaulted());
+    assert(!recorder.RequestDictationControl(dictation::Action::Start));
+    if(phase=="intent_write")assert(state.flash==before);
+   } else {
+    assert(!recorder.DictationDiscardPending()&&!recorder.DictationFaulted());
+    assert(recorder.DictationRecord().id==VoiceId{}&&recorder.PendingCount()==1);
+    assert(notice_count(VoiceRecorder::Result::DictationDiscarded)==1);
+   }
+  }
+  join();state.fail.clear();partial_discard_erase=false;
+  {
+   VoiceRecorder recorder;initialize(recorder);
+   if(phase=="intent_write") {
+    // An approval that never reached durable intent must be replayed by the
+    // authenticated backend; reboot cannot invent it.
+    assert(recorder.DictationFaulted()&&recorder.PendingCount()==2);
+    assert(recorder.RequestDiscardedDictation(discarded));drain();
+   }
+   assert(!recorder.DictationDiscardPending()&&!recorder.DictationFaulted());
+   assert(recorder.DictationRecord().id==VoiceId{}&&recorder.PendingCount()==1);
+   assert(!state.nvs.count("dictation/discard_v1")&&!state.nvs.count("dictation/journal"));
+   assert(std::equal(unrelated.begin(),unrelated.end(),state.flash.begin()+tail));
+   assert(!recorder.RequestDiscardedDictation(discarded));
+   authorize(recorder,context(99));assert(recorder.RequestDictationControl(dictation::Action::Start));drain();
+   assert(recorder.DictationRecord().id!=discarded&&recorder.DictationRecord().conversation_id==context(99).conversation_id);
+  }
+  join();
+ }
+ std::cout<<"Staff-approved exact discard, torn erase/reboot, journal clear failures and unrelated audio preservation passed\n";
+}
+void discarded_reassignment_races() {
+ // Replacement owns the journal identity until its committed snapshot is
+ // published. Authenticated discard of the retired ID must be rejected.
+ fresh();{
+  VoiceRecorder recorder;initialize(recorder);authorize(recorder);
+  assert(recorder.RequestDictationControl(dictation::Action::Start));drain();
+  dictation_ack(recorder,dictation::State::Open);const auto old=recorder.DictationRecord().id;
+  authorize(recorder,context(100));bool inspected=false,published=false;
+  read_hook=[&](){inspected=true;assert(!recorder.RequestDiscardedDictation(old));};
+  notify_hook=[&](auto result){
+   if(result==VoiceRecorder::Result::DictationChanged){
+    published=true;assert(recorder.DictationBusy());
+    assert(recorder.DictationRecord().id!=old&&!recorder.RequestDiscardedDictation(old));
+   }
+  };
+  assert(recorder.RequestEmptyDictationReplacement(context(100).conversation_id));drain();notify_hook={};
+  assert(inspected&&published&&!recorder.DictationDiscardPending()&&!recorder.DictationFaulted());
+  assert(recorder.DictationRecord().id!=old&&!recorder.RequestDiscardedDictation(old));
+  dictation_ack(recorder,dictation::State::Open);
+  assert(recorder.CanDictate(1,context(100).conversation_id,1788712345678LL));
+ }join();
+ // If approval wins admission, replacement and Start remain closed through
+ // durable cleanup, including an intent-write failure and retry.
+ fresh();{
+  VoiceRecorder recorder;initialize(recorder);authorize(recorder);
+  assert(recorder.RequestDictationControl(dictation::Action::Start));drain();
+  dictation_ack(recorder,dictation::State::Open);const auto old=recorder.DictationRecord().id;
+  authorize(recorder,context(100));assert(recorder.CanReplaceEmptyDictation(context(100).conversation_id));
+  {std::lock_guard<std::mutex> lock(task->mutex);pause_worker=true;}
+  assert(recorder.RequestDiscardedDictation(old));
+  assert(!recorder.CanReplaceEmptyDictation(context(100).conversation_id));
+  assert(!recorder.RequestEmptyDictationReplacement(context(100).conversation_id));
+  assert(!recorder.RequestDictationControl(dictation::Action::Start));
+  state.fail="set_blob";state.fail_n=0;
+  {std::lock_guard<std::mutex> lock(task->mutex);pause_worker=false;task->changed.notify_all();}
+  drain();assert(recorder.DictationDiscardPending()&&recorder.DictationRecord().id==old);
+  state.fail.clear();recorder.RequestReplay();drain();
+  assert(!recorder.DictationDiscardPending()&&!recorder.DictationFaulted()&&recorder.DictationRecord().id==VoiceId{});
+  assert(recorder.RequestDictationControl(dictation::Action::Start));drain();
+  assert(recorder.DictationRecord().id!=old&&recorder.DictationRecord().conversation_id==context(100).conversation_id);
+ }join();
+ std::cout<<"Discard and empty reassignment admission serialize both orders through snapshot publication\n";
+}
+int main(){discarded_recording_cases();discarded_reassignment_races();continuous_stop_publication_race();continuous_dictation_cases();normal_cases();lite_consumed_cases();context_cases();explicit_retry_cases();bounded_offer_cases();queued_retry_scope_case();dictation_ack_stop_race();dictation_cases();}
 
 '''
 
@@ -524,29 +827,44 @@ PHYSICAL = r"""
 #define CONFIG_PROVISIONS_LOCAL_CAPTURE 1
 #define CONFIG_PROVISIONS_GATEWAY_REQUIRED 1
 constexpr int MAIN_EVENT_START_LISTENING=1,MAIN_EVENT_STOP_LISTENING=2,MAIN_EVENT_DICTATION_MODE=4,MAIN_EVENT_DICTATION_CONTROL=8,MAIN_EVENT_DICTATION_CAP=16,AS_EVENT_LOCAL_RECORDING_RUNNING=32;
-constexpr int kDeviceStateIdle=0,kDeviceStateListening=1;
+constexpr int kDeviceStateIdle=0,kDeviceStateListening=1,kDeviceStateSpeaking=2,kAbortReasonNone=0;
 std::atomic<unsigned> app_events{0};
 void xEventGroupSetBits(int,unsigned bits){app_events.fetch_or(bits);}void xEventGroupClearBits(int,unsigned bits){app_events.fetch_and(~bits);}
 struct WebsocketProtocol {
- bool opened=true,negotiated=true;VoiceContext capture=context();std::vector<std::string> controls;
- void InterruptStoredRecording(){}bool IsAudioChannelOpened(){return opened;}bool DictationNegotiated(){return opened&&negotiated;}
+ bool opened=true,negotiated=true,lite=false;VoiceContext capture=context();std::vector<std::string> controls;
+ void InterruptStoredRecording(){}bool IsAudioChannelOpened(){return opened;}bool DictationNegotiated(){return opened&&negotiated;}bool IsLiteMode(){return lite;}
  bool GetCaptureContext(VoiceContext& out){out=capture;return opened&&negotiated;}
  std::string session_id(){return "00000000-0000-0000-0000-000000000001";}
  bool SendDictationControl(const std::string& text){controls.push_back(text);return true;}
 };
-struct Display {bool visible=false;std::string status,action;void SetDictationScreen(bool v,const std::string& s,const std::string& a){visible=v;status=s;action=a;}};
+struct Display {bool visible=false;std::string status,action;void SetStatus(const char* s){status=s?s:"";}void SetDictationScreen(bool v,const std::string& s,const std::string& a){visible=v;status=s;action=a;}};
 struct Board {Display display;static Board& GetInstance(){static Board board;return board;}Display* GetDisplay(){return &display;}};
 int64_t DictationNow(bool trusted){return trusted?1788712345678LL:0;}
+std::string DictationHeardFace(const std::string& heard, bool ok) {
+    std::string status;
+    status.reserve(heard.size() + 12);
+    for (char character : heard)
+        status += character == '|' ? '\n' : character;
+    status += '\n';
+    status += ok ? "RECORDED" : "TRY AGAIN";
+    return status;
+}
+uint8_t g_shopping_focus=0;int64_t g_shopping_focus_since_us=0;uint8_t g_shopping_appended=0;uint8_t g_shopping_batch=0;
+size_t g_shopping_scroll=0;int64_t g_shopping_scroll_at_us=0;constexpr int64_t kShoppingScrollIdleUs=8*1000000;
+bool ProvisionsTimerFaceShowing(){return false;}
+namespace Lang { namespace Sounds { constexpr const char* OGG_POPUP="OGG_POPUP"; } }
 
 struct AudioService {
  std::atomic<uint32_t> local_physical_boundary_{0},local_recording_press_{0},local_output_boundary_{0},local_prepared_press_{0},local_input_press_{0};
  std::atomic<bool> service_stopped_{false};std::mutex local_recording_mutex_,audio_queue_mutex_;std::condition_variable audio_queue_cv_;
- uint32_t playback_generation_=0;int event_group_=0;std::vector<int> audio_decode_queue_,audio_playback_queue_;std::string_view local_feedback_;bool local_feedback_active_=false;
+ uint32_t playback_generation_=0;int event_group_=0;std::vector<int> audio_decode_queue_,audio_playback_queue_;std::string_view local_feedback_;bool local_feedback_active_=false;std::atomic<uint32_t> local_feedback_errors_{0};
  void FenceLocalRecording(uint32_t);void ReleaseLocalRecordingFence(uint32_t);void ReconcileLocalRecording(uint32_t);
  void StartLocalRecording(uint32_t);void StopLocalRecording(uint32_t expected=0);bool IsLocalInputIdle()const;
  void CancelLocalFeedback(){}void CloseVoiceUploadGate(){}void ResetDecoder(){}bool IsLocalRecordingReady(uint32_t press){return local_recording_press_==press;}
 };
 struct Application {
+    bool wifi_setup=false;bool IsOrbitWifiSetup()const{return wifi_setup;}
+    bool service=false;bool IsOrbitService()const{return service;}void PaintOrbitService(){}
  std::mutex provisions_recording_control_mutex_;ProvisionsReplyTurn provisions_physical_press_;
  std::shared_ptr<VoiceRecorder> provisions_recorder_=std::make_shared<VoiceRecorder>();AudioService audio_service_;
  std::shared_ptr<WebsocketProtocol> protocol=std::make_shared<WebsocketProtocol>();int event_group_=0,state=kDeviceStateIdle;
@@ -554,16 +872,63 @@ struct Application {
  std::atomic<uint32_t> dictation_closed_press_{0};uint32_t provisions_recording_started_press_=0,dictation_authorization_seen_=0;
  bool provisions_recording_was_dictation_=false,dictation_has_assignment_proof_=true;VoiceId dictation_assignment_proof_=context().conversation_id;
  std::atomic<bool> provisions_network_busy_{false},provisions_response_pending_{false};
- int64_t dictation_next_receipt_us_=0,dictation_last_send_us_=0;std::string dictation_sent_control_;
+ int64_t dictation_next_receipt_us_=0,dictation_last_send_us_=0,dictation_review_since_us_=0,dictation_heard_at_us_=0;std::string dictation_sent_control_,dictation_heard_,dictation_heard_incoming_;
+ bool dictation_heard_ok_=true,dictation_heard_incoming_ok_=true,dictation_review_pending_=false,dictation_heard_voice_done_=false;
+ std::atomic<bool> dictation_readback_{false};
+ std::vector<std::string> sounds;
  struct TimerPlayer{bool fenced=false;bool Fenced(){return fenced;}}timer_player_;
+ enum class OrbitView : uint8_t { Home, Menu, Shopping, Notes, ModeChoice };
+ std::atomic<OrbitView> orbit_view_{OrbitView::Home};
+ uint8_t orbit_menu_index_=0;std::string shopping_list_face_;
+ std::vector<std::string> shopping_list_items_;uint8_t shopping_focus_=0;int64_t shopping_focus_since_us_=0;
+ void PaintOrbitView(){}
+ bool IsOrbitModeChoice() const{return orbit_view_.load()==OrbitView::ModeChoice;}
+ void HandleOrbitMenuBlue(){}
+ bool ConfirmOrbitMenu(){return false;}
+ bool IsOrbitShoppingFace()const{return orbit_view_.load()==OrbitView::Shopping;}
+ void RememberShoppingListSpeech(const std::string&){}
+ void HandleOrbitMenuBlueOnMain(){}
+ void ConfirmOrbitMenuOnMain(){}
+ void RememberShoppingListFace(const std::string&){}
  std::shared_ptr<WebsocketProtocol> GetProtocol(){return protocol;}int GetDeviceState(){return state;}void SetDeviceState(int value){state=value;}
- void Schedule(std::function<void()> fn){fn();}void HandleVoiceRecordingResult(VoiceRecorder::Result,uint32_t){assert(false);}
+ const char* GetProvisionsIdleStatus() const{return "Ready";}
+ bool IsLiteMode()const{return protocol&&protocol->IsLiteMode();}
+ void PlaySound(const std::string_view& s){sounds.emplace_back(std::string(s));}
+ void AbortSpeaking(int){}void Schedule(std::function<void()> fn){fn();}void HandleVoiceRecordingResult(VoiceRecorder::Result,uint32_t){assert(false);}
  void StartListening();void StopListening();bool BeginLocalRecordingOnMain();void EndLocalRecordingOnMain();void ToggleDictationScreen();void DictationButton();void CloseDictationInputOnMain();void ServiceDictation();void HandleDictationControlOnMain();
  __FENCE__
  void Samples(uint32_t press,const int16_t* pcm,size_t frames,size_t channels) __SAMPLES__
 };
 __AUDIO_METHODS__
+// Use the fixture's capture time at the OS boundary; receipt expiry tests must
+// not change behavior when the calendar advances past the sample receipt.
+int FixtureGetTimeOfDay(timeval* now, void*) {
+ now->tv_sec=1788712345;now->tv_usec=678000;return 0;
+}
+#define gettimeofday FixtureGetTimeOfDay
 __APP_METHODS__
+#undef gettimeofday
+void service_capture_mode_cases(){
+ // Service capture is bound dictation even if a presentation transition cleared
+ // the screen flag. Missing assignment authority must never fall back to audio.
+ for(bool assignment:{false,true}){
+  fresh();{
+   Application app;auto& recorder=*app.provisions_recorder_;initialize(recorder);authorize(recorder);
+   if(assignment){assert(recorder.RequestDictationControl(dictation::Action::Start));drain();dictation_ack(recorder,dictation::State::Open);}
+   app.service=true;app.dictation_screen_=false;app.dictation_has_assignment_proof_=assignment;
+   app.StartListening();bool began=app.BeginLocalRecordingOnMain();
+   if(assignment&&!began){drain();began=app.BeginLocalRecordingOnMain();}
+   assert(began==assignment);
+   if(assignment){
+    assert(app.provisions_recording_was_dictation_);int16_t samples[160]{};
+    assert(recorder.Append(app.provisions_physical_press_.id(),samples,160,1));
+    app.StopListening();app.EndLocalRecordingOnMain();drain();replay(recorder);
+    assert(!offered.empty()&&offered.back().receipt.capture.IsDictation());
+   }else{assert(!recorder.CaptureOpen()&&recorder.PendingCount()==0);}
+  }join();
+ }
+ std::cout<<"Service capture remains bound dictation independently of screen state\n";
+}
 void dictation_main_consumer_cases(){
  fresh();
  {
@@ -586,8 +951,13 @@ void dictation_main_consumer_cases(){
   app.CloseDictationInputOnMain();app.HandleDictationControlOnMain();drain();
   assert(recorder.DictationRecord().pending==dictation::Action::Stop&&recorder.DictationRecord().frozen_count==1);
   app.StopListening();app.EndLocalRecordingOnMain();app.ServiceDictation();assert(app.protocol->controls.back().find("expected_segments")!=std::string::npos);
-  dictation_ack(recorder,dictation::State::Stopped);app.ServiceDictation();drain();app.ServiceDictation();
-  assert(Board::GetInstance().display.status.find("Stopped")!=std::string::npos||Board::GetInstance().display.status.find("Control pending")!=std::string::npos);
+  dictation_ack(recorder,dictation::State::Stopped);app.timer_player_.fenced=true;app.ServiceDictation();drain();app.ServiceDictation();
+  // A running countdown owns the output slot: only a receipt, never a resume.
+  assert(recorder.DictationRecord().pending!=dictation::Action::Resume);
+  dictation_ack(recorder,dictation::State::Stopped);app.timer_player_.fenced=false;app.ServiceDictation();drain();app.ServiceDictation();
+  assert(recorder.DictationRecord().pending==dictation::Action::Resume);
+  assert(!app.protocol->controls.empty()&&app.protocol->controls.back().find("resume")!=std::string::npos);
+  assert(Board::GetInstance().display.status.find("Paused")==std::string::npos);
  }
  join();
 }
@@ -742,6 +1112,35 @@ void dictation_physical_cases(){
  }
  join();std::cout<<"Physical dictation entry/exit, queued release, ACK edge and cap fences passed\n";
 }
+
+void dictation_reviewed_unfinished_refuses_start(){
+ fresh();
+ {
+  Application app;auto& recorder=*app.provisions_recorder_;initialize(recorder);authorize(recorder);
+  assert(recorder.RequestDictationControl(dictation::Action::Start));drain();
+  dictation_ack(recorder,dictation::State::Open);
+  begin_dictation(recorder,1);int16_t pcm[160]{};assert(recorder.Append(1,pcm,160,1));
+  recorder.Release(1);drain();
+  assert(recorder.PendingCount()==1);
+  assert(recorder.RequestDictationControl(dictation::Action::Stop));drain();
+  dictation_ack(recorder,dictation::State::Stopped);
+  assert(recorder.RequestDictationControl(dictation::Action::Receipt));drain();
+  dictation_ack(recorder,dictation::State::Reviewed);
+  assert(recorder.DictationRecord().state==dictation::State::Reviewed);
+  assert(recorder.PendingCount()==1&&!recorder.DictationRecord().segments[0].terminal);
+  app.ToggleDictationScreen();app.CloseDictationInputOnMain();app.ServiceDictation();
+  assert(Board::GetInstance().display.action=="Wait");
+  assert(Board::GetInstance().display.status.find("Clip still sending")!=std::string::npos);
+  const auto sent=app.protocol->controls.size();
+  app.HandleDictationControlOnMain();drain();
+  assert(app.protocol->controls.size()==sent);
+  assert(!app.sounds.empty());
+  app.dictation_authorization_seen_=recorder.DictationAuthorization();
+  app.StartListening();assert(!app.BeginLocalRecordingOnMain());
+  assert(app.sounds.size()>=2);
+ }
+ join();std::cout<<"Reviewed session with an unfinished clip refuses Start and yellow\n";
+}
 """
 app_source = (ROOT / 'main/application.cc').read_text()
 start = app_source.index('callbacks.on_recording_audio = ')
@@ -758,7 +1157,7 @@ PHYSICAL = PHYSICAL.replace('__AUDIO_METHODS__', '\n'.join(method('main/audio/au
 PHYSICAL = PHYSICAL.replace('__APP_METHODS__', '\n'.join([
     *[method('main/application.cc', signature) for signature in ('void Application::StartListening()', 'void Application::StopListening()', 'bool Application::BeginLocalRecordingOnMain()', 'void Application::EndLocalRecordingOnMain()')],
     *[method('main/provisions_dictation_application.cc', signature) for signature in ('void Application::ToggleDictationScreen()', 'void Application::DictationButton()', 'void Application::CloseDictationInputOnMain()', 'void Application::HandleDictationControlOnMain()', 'void Application::ServiceDictation()')]]))
-WORKER = WORKER.replace('int main(){', PHYSICAL + '\nint main(){').replace('dictation_cases();}', 'dictation_cases();dictation_physical_cases();dictation_main_consumer_cases();dictation_reassignment_cases();}')
+WORKER = WORKER.replace('int main(){', PHYSICAL + '\nint main(){').replace('dictation_cases();}', 'dictation_cases();service_capture_mode_cases();dictation_physical_cases();dictation_main_consumer_cases();dictation_reassignment_cases();dictation_reviewed_unfinished_refuses_start();}')
 
 
 class VoiceRecorderReviewTests(unittest.TestCase):
@@ -774,6 +1173,15 @@ class VoiceRecorderReviewTests(unittest.TestCase):
                 header.parent.mkdir(parents=True, exist_ok=True)
                 header.write_text(source)
             (path / "review.cc").write_text(PRELUDE + SUPPORT + WORKER)
+            # Test-only scheduling hook; compile the current production method
+            # unchanged apart from yielding at its entry to public operations.
+            recorder_source = (ROOT / "main/provisions_dictation_recorder.cc").read_text()
+            self.assertEqual(recorder_source.count("void VoiceRecorder::ServiceDictation() {"), 1)
+            recorder_source = recorder_source.replace(
+                "namespace provisions {", "namespace provisions {\nvoid TestBeforeDictationControl();", 1
+            ).replace("void VoiceRecorder::ServiceDictation() {",
+                      "void VoiceRecorder::ServiceDictation() {\n    TestBeforeDictationControl();", 1)
+            (path / "dictation_recorder.cc").write_text(recorder_source)
             binary = path / "review"
             cjson = ROOT / "managed_components/espressif__cjson/cJSON"
             subprocess.run(["cc", "-fsanitize=address,undefined", "-I", str(cjson), "-c", str(cjson / "cJSON.c"), "-o", str(path / "json.o")], check=True)
@@ -784,9 +1192,10 @@ class VoiceRecorderReviewTests(unittest.TestCase):
                             str(ROOT / "main/provisions_voice_outbox_esp.cc"),
                             str(ROOT / "main/provisions_voice_recording.cc"),
                             str(ROOT / "main/provisions_voice_recorder.cc"),
-                            str(ROOT / "main/provisions_dictation_recorder.cc"),
+                            str(path / "dictation_recorder.cc"),
                             str(ROOT / "main/provisions_dictation.cc"), str(ROOT / "main/provisions_dictation_store.cc"),
-                            str(ROOT / "main/provisions_voice_wire.cc"), str(ROOT / "main/provisions_timers.cc"), str(path / "json.o"), "-lcrypto",
+                            str(ROOT / "main/provisions_voice_wire.cc"), str(ROOT / "main/provisions_timers.cc"),
+                            str(ROOT / "main/provisions_hardware_facts.cc"), str(path / "json.o"), "-lcrypto",
                             "-o", str(binary)], check=True)
             subprocess.run([str(binary)], check=True, timeout=30, env={**os.environ, "ASAN_OPTIONS":
                 "detect_leaks=0" if sys.platform == "darwin" else "detect_leaks=1"})

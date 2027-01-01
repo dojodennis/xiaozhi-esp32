@@ -1,0 +1,161 @@
+{
+  "task_id": "OS-07-RETURN-01",
+  "scope": "Synthetic/local source validation only; compile inputs are public dependency metadata; no release or installed claim",
+  "gzip_mtime": 0,
+  "raw_files_preserved_in_durable_evidence": true,
+  "artifacts": [
+    {
+      "file": "main-baseline-host-tests.log.gz",
+      "uncompressed_name": "main-baseline-host-tests.log",
+      "raw_sha256": "d7d6d9427820ed82e2c113992e61294f96eb8bdc441400a193605f6edb2b4a2e",
+      "gzip_sha256": "9eaab7191bbc9d60a5269dc95fff6c8a1c894fd0c316fbddbe3c7b9b4255544e",
+      "raw_bytes": 72007,
+      "gzip_bytes": 11585,
+      "decompression_byte_exact": true
+    },
+    {
+      "file": "candidate-host-initial.log.gz",
+      "uncompressed_name": "candidate-host-initial.log",
+      "raw_sha256": "c18fe9a47eb64ab9b294e068d5cc06a0b2e008e77fefcb380165ecc8364427cd",
+      "gzip_sha256": "7890003f50a29d2c7eaa1f250fe03d9c2b3df61c1850543a5bf46ec3385a4d35",
+      "raw_bytes": 317898,
+      "gzip_bytes": 53845,
+      "decompression_byte_exact": true
+    },
+    {
+      "file": "candidate-host-final.log.gz",
+      "uncompressed_name": "candidate-host-final.log",
+      "raw_sha256": "0c02c6bf62a049a2b2b836706810ba7b32142cb4ce2043cfbfa2e2f79c45864b",
+      "gzip_sha256": "c1baa4e99e13425fe19239d21c50e155cdbd6e9f1225efa70ed56673698b76e2",
+      "raw_bytes": 94912,
+      "gzip_bytes": 13089,
+      "decompression_byte_exact": true
+    },
+    {
+      "file": "candidate-integration-targeted-1.log.gz",
+      "uncompressed_name": "candidate-integration-targeted-1.log",
+      "raw_sha256": "fbd313a079c7392780decf018e9b9bcbbbbb8688e8096193b933b5a331e42d1c",
+      "gzip_sha256": "daa2d7abd9724c119cb33c89994f710723d9641e26830ffe485f993f42e4e5f3",
+      "raw_bytes": 106386,
+      "gzip_bytes": 22785,
+      "decompression_byte_exact": true
+    },
+    {
+      "file": "candidate-integration-targeted-2.log.gz",
+      "uncompressed_name": "candidate-integration-targeted-2.log",
+      "raw_sha256": "50a0f97f6330c21c1b248fe32708c1961dcd3e879ce7624a53a6e83acccb8dd3",
+      "gzip_sha256": "78a30fde443e723a70ab0ea8874e278ca0dc8e5f7583123cedd1000a3fc80953",
+      "raw_bytes": 10162,
+      "gzip_bytes": 1958,
+      "decompression_byte_exact": true
+    },
+    {
+      "file": "haptic-ownership-before.log.gz",
+      "uncompressed_name": "haptic-ownership-before.log",
+      "raw_sha256": "d7335c2c2355afacf46672ad60960cc8f8b5c6fefd76a3345d1a13c72d82caaf",
+      "gzip_sha256": "08a9780788b004a2e2d64a2c2d1676f33f3af8ced5416ae92597f8c5e51781bb",
+      "raw_bytes": 1417,
+      "gzip_bytes": 486,
+      "decompression_byte_exact": true
+    },
+    {
+      "file": "haptic-ownership-after.log.gz",
+      "uncompressed_name": "haptic-ownership-after.log",
+      "raw_sha256": "efc7b2c432892b52a1855b2159daa27f1df4baaa6e679dca85d7c8d2d6ebd6d0",
+      "gzip_sha256": "7986e33761487448c5307c6dce76e0075f2453a3e5a703ddf3ca5d9c3c5fbaa8",
+      "raw_bytes": 299,
+      "gzip_bytes": 154,
+      "decompression_byte_exact": true
+    },
+    {
+      "file": "haptic-error-ownership-before.log.gz",
+      "uncompressed_name": "haptic-error-ownership-before.log",
+      "raw_sha256": "207eee33b5ea37a0a8f465676fd5a561b022d54224ca0a84bc8b8c76d3d8d9c1",
+      "gzip_sha256": "fcc7fc3212691ceaf2c0c6b9837511ffe38e191b799ac905de8390a767dfe2ff",
+      "raw_bytes": 1450,
+      "gzip_bytes": 506,
+      "decompression_byte_exact": true
+    },
+    {
+      "file": "haptic-error-ownership-after.log.gz",
+      "uncompressed_name": "haptic-error-ownership-after.log",
+      "raw_sha256": "dd1dc063562180d987410871a29b49460e26f05be3385bed022d31f61fd42b3b",
+      "gzip_sha256": "29302fc6a189ab495c594d942e5d7057c78f6723205d2de0717ae9a5dfe34f0b",
+      "raw_bytes": 299,
+      "gzip_bytes": 154,
+      "decompression_byte_exact": true
+    },
+    {
+      "file": "noncapture-lite-before.log.gz",
+      "uncompressed_name": "noncapture-lite-before.log",
+      "raw_sha256": "bdec68edc3ca7716a74b628cbcbf84e8c2b44861edc48dd6669a655d6ab9434d",
+      "gzip_sha256": "920ed4689a38ec11a5b3ffbe8f47fe14b378b0a7e128b2e001b0648615a42789",
+      "raw_bytes": 1848,
+      "gzip_bytes": 624,
+      "decompression_byte_exact": true
+    },
+    {
+      "file": "noncapture-lite-after.log.gz",
+      "uncompressed_name": "noncapture-lite-after.log",
+      "raw_sha256": "71d6b95bc605e9e2ff73c7158aa85aae9bc72456a011ce57634f773c99461e7c",
+      "gzip_sha256": "ac8caec80579cf25ade58487828aa6cdd9e4ed9aba8ecae1ea35de5cacae4f32",
+      "raw_bytes": 508,
+      "gzip_bytes": 197,
+      "decompression_byte_exact": true
+    },
+    {
+      "file": "representative-compile-offline-denied.log.gz",
+      "uncompressed_name": "representative-compile-offline-denied.log",
+      "raw_sha256": "839deb320cfa316e8bb03f96deb6e3b9f46c40ec2773096573e86db82be024aa",
+      "gzip_sha256": "f21df7f38118f1e71a10b983207cc431d65982c2e75c8e06a61e6f5aa97502b1",
+      "raw_bytes": 4058,
+      "gzip_bytes": 1503,
+      "decompression_byte_exact": true
+    },
+    {
+      "file": "representative-compile-missing-lang-header.log.gz",
+      "uncompressed_name": "representative-compile-missing-lang-header.log",
+      "raw_sha256": "58a850569973b12706acf830a66681c474dd4c2fdf981e78fe29337a58f2441f",
+      "gzip_sha256": "2ce3d4c088c38bcee529f8a7723afe314ca59d68c5ce6775f4d33a6d650014f2",
+      "raw_bytes": 438501,
+      "gzip_bytes": 36554,
+      "decompression_byte_exact": true
+    },
+    {
+      "file": "representative-compile.log.gz",
+      "uncompressed_name": "representative-compile.log",
+      "raw_sha256": "fe6c6dbf316fe6f38d89151fcb02b1b5796e22d316597b68087fe386ba2ad7d9",
+      "gzip_sha256": "2deaff4a563444114e6000d582bad6bd2b4edebbdf2507cc7ac4c505e7c67f87",
+      "raw_bytes": 145944,
+      "gzip_bytes": 11626,
+      "decompression_byte_exact": true
+    },
+    {
+      "file": "conflict-resolutions.json.gz",
+      "uncompressed_name": "conflict-resolutions.json",
+      "raw_sha256": "6771d8e4491623a5c9abfdeaf90c46d808187f72193c5e3778166975b03046e3",
+      "gzip_sha256": "f28644b6dd5e8ef3c9bae38b47e2cdba2f27fd1736e0f7663575fdb08085cc7e",
+      "raw_bytes": 43409,
+      "gzip_bytes": 11332,
+      "decompression_byte_exact": true
+    },
+    {
+      "file": "compile-dependencies.lock.gz",
+      "uncompressed_name": "compile-dependencies.lock",
+      "raw_sha256": "2d3d397a284462184e4711ca023db7d9a5030eaa67696aae3d78f1c6541c5386",
+      "gzip_sha256": "23fbd87e05e4b3cc507677ef74c3a4e7ddb23dbddce7827031b85635208d4347",
+      "raw_bytes": 33733,
+      "gzip_bytes": 5335,
+      "decompression_byte_exact": true
+    },
+    {
+      "file": "staged-whitespace-check.log.gz",
+      "uncompressed_name": "staged-whitespace-check.log",
+      "raw_sha256": "61888c800aa2df2ac70503a52158cc0bf264348c41e77848ab744af3da550bb8",
+      "gzip_sha256": "b669d14dd7c77af025e829df59b0ff44339c52ac5ff699a25f0f9ce27bae22c2",
+      "raw_bytes": 5024,
+      "gzip_bytes": 592,
+      "decompression_byte_exact": true
+    }
+  ]
+}

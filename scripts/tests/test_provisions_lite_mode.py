@@ -28,10 +28,11 @@ struct cJSON {
     double valuedouble = 0;
     char* string = nullptr;
 };
-enum { cJSON_Number = 8, cJSON_String = 16, cJSON_Object = 64 };
+enum { cJSON_False = 1, cJSON_True = 2, cJSON_Number = 8, cJSON_String = 16, cJSON_Object = 64 };
 inline bool cJSON_IsObject(const cJSON* item) { return item && item->type == cJSON_Object; }
 inline bool cJSON_IsString(const cJSON* item) { return item && item->type == cJSON_String; }
 inline bool cJSON_IsNumber(const cJSON* item) { return item && item->type == cJSON_Number; }
+inline bool cJSON_IsTrue(const cJSON* item) { return item && item->type == cJSON_True; }
 inline cJSON* cJSON_GetObjectItemCaseSensitive(const cJSON* object, const char* key) {
     if (!cJSON_IsObject(object)) return nullptr;
     for (cJSON* child = object->child; child; child = child->next)
@@ -105,6 +106,9 @@ struct Tree {
     cJSON* num(cJSON* parent, const char* key, double value) {
         auto* n = add(parent, node(cJSON_Number, key)); n->valuedouble = value; n->valueint = (int)value; return n;
     }
+    cJSON* boolean(cJSON* parent, const char* key, bool value) {
+        return add(parent, node(value ? cJSON_True : cJSON_False, key));
+    }
 };
 
 // The exact hello the lite gateway sends.
@@ -136,11 +140,15 @@ int main() {
     // No audio_params at all: stock defaults.
     { Tree t; HelloParams p; assert(ParseLiteHello(lite_hello(t, 0, 0, false), p) == HelloResult::kAccepted);
       assert(p.sample_rate == 24000 && p.frame_duration == 60); }
-    // No timers_v1 / timer_claim_recovery_v1 / audio_capture / authenticated /
-    // turn_ids / session UUID are required: the hello above carries none.
+    // No timer-claim recovery / audio_capture / authenticated / turn_ids /
+    // session UUID are required: the hello above carries none.
     // A session_id, when present, is kept verbatim (no UUID policy).
     { Tree t; auto* root = lite_hello(t, 24000, 60); t.str(root, "session_id", "lite-1");
       HelloParams p; assert(ParseLiteHello(root, p) == HelloResult::kAccepted && p.session_id == "lite-1"); }
+    // Timers are independently and explicitly selected in Lite.
+    { Tree t; auto* root = lite_hello(t, 24000, 60); auto* provisions = cJSON_GetObjectItemCaseSensitive(root, "provisions");
+      t.boolean(provisions, "timers_v1", true); HelloParams p;
+      assert(ParseLiteHello(root, p) == HelloResult::kAccepted && p.timers_v1); }
     // Unsupported parameters are refused, never silently resampled to garbage.
     { Tree t; HelloParams p; assert(ParseLiteHello(lite_hello(t, 48000, 60), p) == HelloResult::kBadSampleRate); }
     { Tree t; HelloParams p; assert(ParseLiteHello(lite_hello(t, 24000, 100), p) == HelloResult::kBadFrameDuration); }
@@ -160,17 +168,18 @@ int main() {
 
     def test_actual_hello_short_circuits_before_any_gateway_requirement(self) -> None:
         hello = method(WEBSOCKET, "void WebsocketProtocol::ParseServerHello(const cJSON* root)")
-        lite = hello.index("if (ParseLiteServerHello(root)) {")
+        lite = hello.index("ParseLiteServerHello(root)")
+        self.assertIn("!Application::GetInstance().IsOrbitService() && ParseLiteServerHello(root)", hello)
         self.assertLess(lite, hello.index('"authenticated"'))
         self.assertLess(lite, hello.index("timers_v1"))
         self.assertLess(lite, hello.index("IsCanonicalUuid"))
         self.assertLess(lite, hello.index("output_fence_v1"))
         parse = method(WEBSOCKET, "bool WebsocketProtocol::ParseLiteServerHello(const cJSON* root)")
-        # Only an unsupported audio parameter rejects; a lite hello never fails
-        # for missing features, and the accepted path arms nothing.
+        # Only an unsupported audio parameter rejects; timer snapshots are the
+        # sole optional Lite protocol capability.
         self.assertEqual(parse.count("RejectServerHello("), 1)
         self.assertIn("Invalid lite gateway audio parameters", parse)
-        self.assertIn("timers_enabled_.store(false);", parse)
+        self.assertIn("timers_enabled_.store(params.timers_v1);", parse)
         self.assertIn("dictation_enabled_.store(false);", parse)
         self.assertIn("output_fence_selected_.store(false);", parse)
         self.assertIn("lite_mode_.store(true, std::memory_order_release);", parse)
@@ -359,8 +368,10 @@ int main() {
         self.assertIn("lite_idle_status_.store(render.idle_status);", render)
         self.assertIn("display->ShowNotification(render.notification);", render)
         self.assertIn('display->SetChatMessage("assistant", text.c_str());', render)
-        # A turn-ending face cuts playback and clears the reply watchdog.
+        # A ready face received after tts/stop must let the decoder drain.
         self.assertIn("if (provisions::lite::EndsTurn(face)) {", render)
+        self.assertIn("lite_playback_.state() == LitePlaybackBuffer::State::kDraining", render)
+        self.assertIn("if (!draining_reply) {", render)
         self.assertIn("SetProvisionsResponsePending(false);", render)
         idle = method(APPLICATION, "const char* Application::GetProvisionsIdleStatus() const")
         self.assertIn("if (const char* face = lite_idle_status_.load();", idle)
@@ -383,6 +394,13 @@ class LiteWiringReview(unittest.TestCase):
             self.assertIn(state, handler)
         self.assertIn('strcmp(type, "stt") == 0', handler)
         self.assertIn('strcmp(type, "provisions") == 0', handler)
+        self.assertIn('strcmp(type, "timer") == 0', handler)
+        self.assertIn('strcmp(action->valuestring, "snapshot") == 0', handler)
+        self.assertIn("timer_player_.OnJson", handler)
+        self.assertIn('strcmp(action->valuestring, "dismiss_ack") == 0', handler)
+        self.assertIn("timer_dismissals_.OnAck", handler)
+        self.assertIn('strcmp(state->valuestring, "capture_consumed") == 0', handler)
+        self.assertIn("ParseLiteCaptureConsumed(root, protocol->session_id(), receipt)", handler)
         # Nothing in the lite handler can close the channel or alert.
         self.assertNotIn("reject_gateway_frame", handler)
         self.assertNotIn("CloseAudioChannel", handler)
@@ -435,6 +453,18 @@ class LiteWiringReview(unittest.TestCase):
         start = method(APPLICATION, "void Application::HandleStartListeningEvent()")
         self.assertLess(start.index("AbortSpeaking(kAbortReasonNone);"), start.index("BeginLocalRecordingOnMain()"))
 
+    def test_physical_stop_quiets_the_alarm_before_recording(self) -> None:
+        service = method(APPLICATION, "void Application::ServiceTimers()")
+        self.assertIn(
+            "provisions_timer_ringing_ = ringing && negotiated && snapshot.session_id == session;",
+            service,
+        )
+        start = method(APPLICATION, "void Application::HandleStartListeningEvent()")
+        pause = start.index("PauseTimerAlarmOutput(true);")
+        self.assertIn("if (provisions_timer_ringing_)", start)
+        self.assertLess(pause, start.index("BeginLocalRecordingOnMain()"))
+        self.assertLess(start.index("alarm_output_held_ = true;"), pause)
+
     def test_actual_reply_watchdog_and_tts_deadline_stay_connected(self) -> None:
         timeout = re.search(r"kProvisionsLiteReplyTimeoutSeconds = (\d+);", APPLICATION)
         self.assertIsNotNone(timeout)
@@ -467,21 +497,36 @@ class LiteWiringReview(unittest.TestCase):
         self.assertEqual(APPLICATION.count("kProvisionsOfflineBuzzMs"), 2)
         self.assertIn("Board::GetInstance().PulseHaptic(kProvisionsOfflineBuzzMs)", APPLICATION)
 
-    def test_actual_lite_upload_retires_the_journal_slot_locally(self) -> None:
+
+    def test_actual_lite_upload_keeps_the_journal_slot_and_marks_it_awaiting_receipt(self) -> None:
+        # Codex correction item 2: a local upload is never a receipt. The lite
+        # path must not construct a durable receipt, must not reach the
+        # recorder's erase path, and must not retire deferred captures.
         send = method(APPLICATION, "void Application::SendVoiceRecording(")
-        self.assertIn("if (protocol->IsLiteMode() && deferred) {", send)
+        self.assertNotIn("AcknowledgeLiteUpload", send)
+        self.assertNotIn("retiring a deferred capture", send)
+        self.assertNotIn("IsLiteMode() && deferred", send)
         self.assertIn("if (sent && protocol->IsLiteMode())", send)
-        self.assertEqual(send.count("AcknowledgeLiteUpload("), 2)
-        ack = method(APPLICATION, "void Application::AcknowledgeLiteUpload(")
-        for field in ("receipt.capture = replay->capture;", "receipt.bytes = replay->bytes;",
-                      "receipt.digest = replay->digest;", "receipt.durable = true;"):
-            self.assertIn(field, ack)
-        self.assertIn("recorder->Acknowledge(receipt)", ack)
+        self.assertIn("app->MarkLiteUploaded(replay);", send)
+        # Dictation on lite is refused explicitly and kept, never retired.
+        self.assertIn("if (protocol->IsLiteMode() && replay->capture.IsDictation()) {", send)
+        refusal = send[send.index("IsLiteMode() && replay->capture.IsDictation()"):]
+        refusal = refusal[:refusal.index("if (!deferred) {")]
+        self.assertNotIn("Acknowledge", refusal)
+        self.assertNotIn("MarkLiteUploaded", refusal)
+        mark = method(APPLICATION, "void Application::MarkLiteUploaded(")
+        self.assertNotIn("durable", mark)
+        self.assertNotIn("VoiceCaptureReceipt", mark)
+        self.assertNotIn("Acknowledge(", mark)
+        self.assertNotIn("RemoveAfterReceipt", mark)
+        self.assertIn("recorder->MarkUploadedAwaitingReceipt(*replay, uploaded_unix_ms)", mark)
+        self.assertNotIn("AcknowledgeLiteUpload", APPLICATION)
+        self.assertNotIn("AcknowledgeLiteUpload", HEADER)
         # Header declarations exist for every lite member the source uses.
         for name in ("lite_playback_", "lite_playback_sink_", "lite_pump_timer_", "lite_pump_running_",
                      "lite_idle_status_", "PushLitePlayback", "PumpLitePlayback", "StartLitePump",
                      "StopLitePump", "ResetLitePlayback", "FinishLiteTurn", "HandleLiteGatewayFrame",
-                     "RenderLiteFace", "AcknowledgeLiteUpload", "IsLiteMode"):
+                     "RenderLiteFace", "MarkLiteUploaded", "IsLiteMode"):
             self.assertIn(name, HEADER, name)
         self.assertIn('#include "provisions_lite_face.h"', HEADER)
         self.assertIn('#include "provisions_lite_jitter.h"', HEADER)

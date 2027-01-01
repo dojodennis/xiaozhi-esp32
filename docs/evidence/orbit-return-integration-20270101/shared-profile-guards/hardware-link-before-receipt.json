@@ -1,0 +1,7 @@
+{
+  "before_log": "core-s3-elf.log",
+  "before_raw_sha256": "8732dd42f25c04c439a2e7001e439ab9667a8492ac35b7f7cf6a7df0705c26d5",
+  "before_result_sha256": "25be872a6325d41ddb1507b3a8cdcba51377122c0cced0ba00f7a733adabb948",
+  "fix": "Compile passivehardwarefacts moduleunderexistingGatewayfeaturematchingreader+touchproducer;removeLOCAL-onlyduplicate",
+  "cmake_sha256": "a0b8b8b23d16f10aa6f85998afa52a6b3f05ee522be15af0a18e6b3a8334e056"
+}

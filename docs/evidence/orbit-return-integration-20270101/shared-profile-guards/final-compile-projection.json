@@ -1,0 +1,110 @@
+{
+  "task_id": "OS-07-RETURN-01",
+  "recorded_at_utc": "2027-01-01T09:35:22.931141+00:00",
+  "status": "ALL_FOUR_AFFECTED_ELF_ONLY_CHECKS_PASS",
+  "validation_checkout": "/Users/dojo/Developer/orbit-return-core-s3-compile-20270101",
+  "base": "abc9ce968c0ff3485c2d9d1ed89012ad915ad09e",
+  "validated_production_sha256": {
+    "main/CMakeLists.txt": "a0b8b8b23d16f10aa6f85998afa52a6b3f05ee522be15af0a18e6b3a8334e056",
+    "main/audio/audio_service.cc": "1c7cfbb38cce58f6aad883b01320e2401efb15bd0ce51b97bdd69cc109903829",
+    "main/boards/m5stack/stopwatch/m5stack_stopwatch.cc": "0d760cc2eb48993c763c0e1c1fc2aac15fdebcac5207475066203992680681f0"
+  },
+  "core_s3_source_projection": {
+    "overlays": {
+      "main/CMakeLists.txt": "a0b8b8b23d16f10aa6f85998afa52a6b3f05ee522be15af0a18e6b3a8334e056",
+      "main/audio/audio_service.cc": "1c7cfbb38cce58f6aad883b01320e2401efb15bd0ce51b97bdd69cc109903829"
+    },
+    "selected_board": "main/boards/m5stack/provisions-core-s3 atabc9 unchanged",
+    "stopwatch_overlay": "Applied onlyafter bothCoreS3builds; unselected inCoreS3, these CoreELFs do notvalidate Stopwatchguard",
+    "supersedes_incomplete_label": "Originalcore results.source_base says plusaudiooverlay; thisaddendum explicitlybinds passinglinks toaudio+CMakeownershipfix, not audioalone",
+    "hardware_selection": "Actualafterlogcompiles exactlyonehardwarefactsobject ineach ofthetwo Gateway-only builds; oldmaskedlinkfailhadzero+undefinedsymbols",
+    "actual_object_builds": 2
+  },
+  "core_s3_results_path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-core-s3-fix-20270101/core-s3-elf-after-link-results.json",
+  "core_s3_results_sha256": "8e870ad4e8bcdbc762df1162b44b6bf38fb7394eaeeb349f91849c11c3f14afb",
+  "core_s3_results": [
+    {
+      "variant": "provisions-kitchen-helper-core-s3-lite",
+      "started_at_utc": "2027-01-01T09:24:01.201222+00:00",
+      "profile_sha256": "e7280aabe60568409e25759209a3b86432d1f70c93904bacb5f48dbfacdc9037",
+      "audio_source_sha256": "1c7cfbb38cce58f6aad883b01320e2401efb15bd0ce51b97bdd69cc109903829",
+      "scope": "ELF-only compile; no build.py package/build bin target/sign/install",
+      "generated_config_sha256": "59b2daa4eb2d8d112d7d105e23bee9cf72fcf0939701e5ae2014957ef1ac7fb5",
+      "public_lock_sha256": "1edbf9973b58a2a5da30edce1615fbd03897128542cd8ded64d2e986f97d050d",
+      "exit_code": 0,
+      "elf_sha256": "8fd51c0566830568483c83278e37bf9b0102af0485b159fd30ae64db592a3309",
+      "seconds": 41.797
+    },
+    {
+      "variant": "provisions-kitchen-helper-core-s3",
+      "started_at_utc": "2027-01-01T09:24:42.998980+00:00",
+      "profile_sha256": "e7280aabe60568409e25759209a3b86432d1f70c93904bacb5f48dbfacdc9037",
+      "audio_source_sha256": "1c7cfbb38cce58f6aad883b01320e2401efb15bd0ce51b97bdd69cc109903829",
+      "scope": "ELF-only compile; no build.py package/build bin target/sign/install",
+      "generated_config_sha256": "27f7252995a1e1c025ba160bc6bb56e1d41a2d6278154c710bdcfde1b6907a7f",
+      "public_lock_sha256": "1edbf9973b58a2a5da30edce1615fbd03897128542cd8ded64d2e986f97d050d",
+      "exit_code": 0,
+      "elf_sha256": "9f88fda5941a180c5a29bc76939807569dadf37bcb8d8774662121f402688296",
+      "seconds": 128.164
+    }
+  ],
+  "stopwatch_projection": {
+    "overlays": {
+      "main/CMakeLists.txt": "a0b8b8b23d16f10aa6f85998afa52a6b3f05ee522be15af0a18e6b3a8334e056",
+      "main/audio/audio_service.cc": "1c7cfbb38cce58f6aad883b01320e2401efb15bd0ce51b97bdd69cc109903829",
+      "main/boards/m5stack/stopwatch/m5stack_stopwatch.cc": "0d760cc2eb48993c763c0e1c1fc2aac15fdebcac5207475066203992680681f0"
+    },
+    "results_path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-stopwatch-guard-fix-20270101/stopwatch-elf-results.json",
+    "results_sha256": "f36a08601bc225ab08a1dffa2b6b716ce6b28f023c0ab72ed653fffabd237844",
+    "results": [
+      {
+        "profile": "plain-stopwatch",
+        "started_at_utc": "2027-01-01T09:28:33.151981+00:00",
+        "profile_sha256": "9cce39fbbca6233c50462bda1db0e6ea3f2e018ba84373aadbedb4b409bfe532",
+        "production_sha256": {
+          "main/audio/audio_service.cc": "1c7cfbb38cce58f6aad883b01320e2401efb15bd0ce51b97bdd69cc109903829",
+          "main/CMakeLists.txt": "a0b8b8b23d16f10aa6f85998afa52a6b3f05ee522be15af0a18e6b3a8334e056",
+          "main/boards/m5stack/stopwatch/m5stack_stopwatch.cc": "0d760cc2eb48993c763c0e1c1fc2aac15fdebcac5207475066203992680681f0"
+        },
+        "scope": "ELF-onlysourcevalidation; noappbin/mergedbin/package/sign/install/device",
+        "generated_config_sha256": "995175dfebf6e1f63cfb1e227e549a1cf02eb46d190fcdba82580064c153b512",
+        "public_lock_sha256": "1edbf9973b58a2a5da30edce1615fbd03897128542cd8ded64d2e986f97d050d",
+        "hardware_source_instances": 0,
+        "exit_code": 0,
+        "elf_sha256": "38618829249947c5d0346848af606c30ee8c0f276163d9515014c787b4a7a7d4",
+        "seconds": 124.787
+      },
+      {
+        "profile": "canonical-ring-capture",
+        "started_at_utc": "2027-01-01T09:30:37.939807+00:00",
+        "profile_sha256": "a84eebef2d8da3321efaa78f6475d52a25d8f9afe814c0873ff9483cba166eae",
+        "production_sha256": {
+          "main/audio/audio_service.cc": "1c7cfbb38cce58f6aad883b01320e2401efb15bd0ce51b97bdd69cc109903829",
+          "main/CMakeLists.txt": "a0b8b8b23d16f10aa6f85998afa52a6b3f05ee522be15af0a18e6b3a8334e056",
+          "main/boards/m5stack/stopwatch/m5stack_stopwatch.cc": "0d760cc2eb48993c763c0e1c1fc2aac15fdebcac5207475066203992680681f0"
+        },
+        "scope": "ELF-onlysourcevalidation; noappbin/mergedbin/package/sign/install/device",
+        "generated_config_sha256": "0360988b0b08917e106753f5dc5fdd4a66b9349cd924de57d563d657d3609299",
+        "public_lock_sha256": "1edbf9973b58a2a5da30edce1615fbd03897128542cd8ded64d2e986f97d050d",
+        "hardware_source_instances": 1,
+        "exit_code": 0,
+        "elf_sha256": "e9358f33cf2912557d8428a6b58374a6c6479f69a199455a75e4bc55b2500c7e",
+        "seconds": 140.634
+      }
+    ],
+    "hardware_source_instances": "ActualCMakecompile_commands checked0forplainGateway0,1forcanonicalRingGateway1/Local1"
+  },
+  "toolchain": {
+    "SDK": "ESP-IDF6.0.2",
+    "sdk_commit": "7101770dc6db2667b3c477cc31365dd1acd6db4e",
+    "compiler": "XtensaGCC15.2.0"
+  },
+  "signing_and_inputs": "Onlytrackedpublicunsignedprofiles +freshgeneratedconfiguration/publicdependencyresolution inisolatedcheckout. No signing keys/privateconfig/deviceidentifiers copied. OriginalRingconfig/build untouched. Noappbin/mergedbin/firmwarepackage/sign/deviceoperation.",
+  "original_ring_preserved_sha256": {
+    "sdkconfig": "b49e75dd37b20f828ca767849f44578c4dc37ad5fa7b5cfce6f71ae7358698db",
+    "dependencies.lock": "2d3d397a284462184e4711ca023db7d9a5030eaa67696aae3d78f1c6541c5386",
+    "capture_profile": "a84eebef2d8da3321efaa78f6475d52a25d8f9afe814c0873ff9483cba166eae",
+    "existing_elf": "bf2c30beff290f716273d6b8ced12270cf8c4c21bebb7f03ae83138ff3fbba13"
+  },
+  "artifact_limit": "AllfourELFs areprecheckpoint dirty-source compatibility evidence only, not release/install artifacts orversionbindings."
+}

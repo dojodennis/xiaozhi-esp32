@@ -1,0 +1,111 @@
+{
+  "task": "OS-07-RETURN-01",
+  "reviewer": "orbit_gateway",
+  "reviewed_at_utc": "2027-01-01T08:09:00.024863+00:00",
+  "disposition": "GO_EXACT_FOUR_FILE_CI_BOOTSTRAP_SUPPLEMENT",
+  "scope": "Read-only supplemental CI bootstrap review; does not replace original154-file firmware source GO",
+  "source_checkpoint": "c5e515324e5f7f81253ba03525b97c120b70feb6",
+  "original_source_review": {
+    "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/gateway-independent-final-review-20270101.json",
+    "sha256": "84914974bcf12558ed0822d875402468ebdec4fb3d0912cd3f457a34aa153d2b",
+    "154_members_unchanged": true
+  },
+  "ci_members": [
+    {
+      "path": ".github/workflows/build.yml",
+      "sha256": "aba81f2cf182dbe71601c83c7a18307985a311b61481be98f6e9d20af6f9689f"
+    },
+    {
+      "path": "scripts/prepare_host_test_inputs.py",
+      "sha256": "aa13877ad72161e2326d875f295deef016dfb49916db5deb22a711e22813b194"
+    },
+    {
+      "path": "scripts/tests/test_host_test_inputs.py",
+      "sha256": "602ccd595ab3c77facd066ef02d819849948940b2ea2907be921b21c43dcdc13"
+    },
+    {
+      "path": "scripts/tests/requirements-host.txt",
+      "sha256": "b4e65faea54b129bfb14384d6f8738e05219dbca6db6f20e4f77fb95ad7f6974"
+    }
+  ],
+  "ci_manifest_sha256": "6112204ff21e6b5fb51bdb3d6a9ffa48182186b3a8254b5a44bf0ed719075c50",
+  "ci_patch_sha256": "04299647a872c8859c72d74fa32f7808025fed65e396d9b649cbb95d87fd9dd3",
+  "independent_checks": {
+    "installer_unit_passed": 5,
+    "seconds": 0.003,
+    "command": [
+      "/usr/bin/sandbox-exec",
+      "-p",
+      "(version 1) (allow default) (deny network-outbound)",
+      "python3",
+      "-m",
+      "unittest",
+      "-v",
+      "test_host_test_inputs"
+    ],
+    "os_outbound_network": "denied",
+    "actual_downloader_or_pip_or_apt_invoked": false,
+    "current_and_clean_checkout_four_file_bytes": "match",
+    "clean_checkout_154_source_hashes": "match",
+    "clean_checkout_managed_files": "exactly3pinned public inputs",
+    "clean_checkout_project_build_and_sdkconfig": "absent",
+    "workflow_triggers_permissions_select_and_all_build_jobs": "byte-identical to c5e5153 outside prepare bootstrap/test invocation"
+  },
+  "source_audit": {
+    "downloader_trust": [
+      "Only two exact hardcoded HTTPS Espressif URLs accepted; proxy environment disabled; redirects fail closed.",
+      "Archive SHA256 before ZIP parsing; selected file SHA256 before any missing-file write.",
+      "Archive read bounded8MiB+1, selected ZIP metadata bounded2MiB;30second request timeout.",
+      "Only three enumerated members are read, not extractall; resolved paths must remain beneath managed_components.",
+      "Existing mismatched input is preserved and refused; every missing archive/member verifies before missing-file writes begin."
+    ],
+    "ephemeral_tooling": [
+      "Workflow installs OS host-test prerequisites in existing disposable IDF job container and pinned9-package Python render dependency closure in RUNNER_TEMP venv.",
+      "No tracked generated/vendor file modification or tests disabled/skipped by supplemental change.",
+      "Default branch/ci/*push and main-target PR triggers and contents:read permission unchanged.",
+      "Variant selection, build script, artifact upload, signing/default controls unchanged; no deployment/release/device step added."
+    ],
+    "supply_chain_limit": "Espressif archive/member payloads are hash pinned. Python packages are exact-version pinned from explicit public PyPI TLS index, not wheel-hash locked; OS packages/image trust remain existing CI supply chain.",
+    "privacy": "No private key, device, provider, customer runtime/data or credential read required by this review."
+  },
+  "owner_clean_validation": {
+    "receipt": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/clean-ci-v2-host-result.json",
+    "receipt_sha256": "4855cac2df1f37c5f4196346d9976eec9164ecc20789a1a2068ebf80cfcff624",
+    "log": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/clean-ci-v2-host-tests.log",
+    "log_sha256": "dbbf6272b9c6f97525c7ff852d1d82dad1c10e29b2f3de12d9eefc953f528200",
+    "passed": 408,
+    "failed": 0,
+    "skipped": 0,
+    "unittest_seconds": 127.388,
+    "wrapper_seconds": 127.608,
+    "outbound_network_denied": true,
+    "fresh_owned_venv": true,
+    "owner_caches_copied": false,
+    "preflight": {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/clean-ci-v2-preflight.json",
+      "sha256": "7e8b699cc358d76cab7da6d023deb97e63ad4031b32ec6343a0fa26342083049"
+    },
+    "reviewer_did_not_rerun_full408": true,
+    "prior_red_run": "Preserved as incomplete standard-library-only environment evidence; explicitly superseded by clean v2 with CairoSVG/Pillow/native Cairo."
+  },
+  "independent_log": {
+    "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/gateway-independent-ci-bootstrap-tests-20270101.log",
+    "sha256": "7cfa5ffa3014e3198d7dee79c0044f48a47bce7e7ca76512d6f345af6bdc5b83"
+  },
+  "open_verified_findings": [],
+  "remaining_gates": [
+    "Owner exact four-file checkpoint/push and remote-byte verification",
+    "Actual applicable public CI; root may use existing permitted ci/* mechanism if PR synchronization produces no run",
+    "Root-controlled exact-source main integration",
+    "Separate deployment/signing/install/readback/physical acceptance authority/evidence"
+  ],
+  "performed": {
+    "source_edits": false,
+    "esp_or_device_build": false,
+    "provider": false,
+    "deployment": false,
+    "device": false,
+    "signing": false,
+    "release": false
+  }
+}

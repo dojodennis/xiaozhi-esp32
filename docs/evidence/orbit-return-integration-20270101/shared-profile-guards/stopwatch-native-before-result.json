@@ -1,0 +1,21 @@
+{
+  "task_id": "OS-07-RETURN-01",
+  "recorded_at_utc": "2027-01-01T09:20:04.872762+00:00",
+  "phase": "FAIL_BEFORE_STOPWATCH_GUARDS",
+  "command": [
+    "/usr/bin/sandbox-exec",
+    "-p",
+    "(version 1) (allow default) (deny network-outbound)",
+    "/Users/dojo/Developer/orbit-return-firmware-ci-python-v2-20270101/bin/python",
+    "-B",
+    "-m",
+    "unittest",
+    "-v",
+    "test_stopwatch_profile_guards"
+  ],
+  "exit_code": 1,
+  "seconds": 0.284,
+  "raw_log_sha256": "ddd3236e97cd671d53c1365e0be666b43c4a87ca601a384bac2f308c031638a5",
+  "actual_board_fields_helpers_buttons_wrappers": true,
+  "no_fake_Provisions_namespace_or_UI_methods": true
+}

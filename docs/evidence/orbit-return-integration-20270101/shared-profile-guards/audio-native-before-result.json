@@ -1,0 +1,24 @@
+{
+  "task_id": "OS-07-RETURN-01",
+  "recorded_at_utc": "2027-01-01T09:15:04.002170+00:00",
+  "phase": "FAIL_BEFORE_SOURCE_FIX",
+  "source_head": "abc9ce968c0ff3485c2d9d1ed89012ad915ad09e",
+  "command": [
+    "/usr/bin/sandbox-exec",
+    "-p",
+    "(version 1) (allow default) (deny network-outbound)",
+    "/Users/dojo/Developer/orbit-return-firmware-ci-python-v2-20270101/bin/python",
+    "-B",
+    "-m",
+    "unittest",
+    "-v",
+    "test_provisions_audio_boundaries.AudioBoundaries.test_actual_gateway_only_output_task_omits_capture_members",
+    "test_provisions_audio_boundaries.AudioBoundaries.test_actual_output_predicate_supported_feature_states"
+  ],
+  "exit_code": 1,
+  "seconds": 2.0,
+  "raw_log_sha256": "2f60031546cd5e0466b5c61371aaaa8d6babbf36e214e4b92cbed1d14579c500",
+  "actual_production_method_extracted": true,
+  "noncapture_members_absent": true,
+  "source_audio_unmodified": true
+}

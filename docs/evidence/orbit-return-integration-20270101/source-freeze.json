@@ -1,0 +1,138 @@
+{
+  "task_id": "OS-07-RETURN-01",
+  "phase": "FROZEN_SOURCE_FOR_INDEPENDENT_REVIEW",
+  "recorded_at_utc": "2027-01-01T07:28:45.731242+00:00",
+  "checkout": "/Users/dojo/Developer/orbit-return-firmware-integration-20270101",
+  "branch": "codex/orbit-service-return-integration-20270101",
+  "main": "ffbfe36f08c5e77b71de5f8f221edd830a9e400a",
+  "reviewed_source": "d6fc23cc3be6cef894d34148cd3b71c3d51e1441",
+  "changed_source_test_files": 154,
+  "complete_diff_sha256": "2d0a16ddb7b306a9db7eb68f7df2f599e921e82f886d12c83eae4ce32777fbe3",
+  "files_manifest_sha256": "d3bc78666e6bf060661f8ff2e9f4eb4f3259ca82985a152f82c2bb96b327bb4b",
+  "full_host_tests": {
+    "passed": 403,
+    "failed": 0,
+    "seconds": 137.948,
+    "wrapper_seconds": 138.131,
+    "log_sha256": "0c02c6bf62a049a2b2b836706810ba7b32142cb4ce2043cfbfa2e2f79c45864b"
+  },
+  "fresh_main_baseline": {
+    "tests": 331,
+    "failures": 4,
+    "errors": 2,
+    "log_sha256": "d7d6d9427820ed82e2c113992e61294f96eb8bdc441400a193605f6edb2b4a2e"
+  },
+  "initial_candidate": {
+    "tests": 401,
+    "failures": 9,
+    "errors": 2,
+    "log_sha256": "c18fe9a47eb64ab9b294e068d5cc06a0b2e008e77fefcb380165ecc8364427cd"
+  },
+  "targeted_checks": {
+    "passed": 56,
+    "seconds": 30.432,
+    "log_sha256": "50a0f97f6330c21c1b248fe32708c1961dcd3e879ce7624a53a6e83acccb8dd3"
+  },
+  "composition_fixes": [
+    {
+      "area": "Motor cross-owner normal/end/error release",
+      "production_files": [
+        "main/boards/m5stack/stopwatch/m5stack_stopwatch.cc"
+      ],
+      "failing_before": [
+        "haptic-ownership-before.log",
+        "haptic-error-ownership-before.log"
+      ],
+      "passing_after": [
+        "haptic-ownership-after.log",
+        "haptic-error-ownership-after.log"
+      ],
+      "independent_finding": "orbit_gateway identified timer-start/write error cleanup path; exact current-owner predicates preserve alarm priority"
+    },
+    {
+      "area": "No-local-capture Lite receipt dispatch",
+      "production_files": [
+        "main/application.cc"
+      ],
+      "failing_before": [
+        "noncapture-lite-before.log"
+      ],
+      "passing_after": [
+        "noncapture-lite-after.log"
+      ],
+      "change": "Guard only local-recorder capture_consumed branch with CONFIG_PROVISIONS_LOCAL_CAPTURE; real native no-recorder build then exercises unchanged tts/start/stop"
+    }
+  ],
+  "nonproduction_repairs": [
+    "Main external-signing-notice fixture mocks its own generated-config validation and checks language/wake symbols plus notice-after-packaging ordering; build.py unchanged",
+    "Retry harness uses actual retained main jitter/rejection-floor policy and continues confirmed Chef/noncapture recovery while pending-image rollback remains five attempts",
+    "Synthetic bench expectations excluded consistently with omitted variants; control README documents actual role chord; explicit motor branch assertions reflect real chime admission"
+  ],
+  "main_semantics_preserved": [
+    "Reconnect jitter/rejection floor and confirmed-image recovery",
+    "Offline cue and haptic alarm priority",
+    "Build/signature notice tool byte-exact",
+    "Later reviewed source preserves pending audio/journal context instead of obsolete main local-upload manufactured durable ACK"
+  ],
+  "activation_defaults": {
+    "existing_dojo_service_NVS_key": "Copied accepted implementation; role defaults Chef0, explicit role selection and complete authenticated Service hello required",
+    "service_protocol": "general_v2+transcript_v1 negotiated only in explicit Service capture profile; full binding/context/revision guards unchanged",
+    "bench_variants": "Excluded",
+    "config_json_and_config_h": "Byte-exact current main",
+    "build_time_signing": "Disabled in compile profile; no default CI variant explicitly opts in",
+    "workflow": "Unchanged; source branch push does not trigger, PR main triggers audited unsigned public CI"
+  },
+  "representative_compile": {
+    "task_id": "OS-07-RETURN-01",
+    "started_at_utc": "2027-01-01T07:25:35.324755+00:00",
+    "scope": "Representative compile/link only; no bin/merge/zip/sign/device target requested",
+    "profile_sha256": "a84eebef2d8da3321efaa78f6475d52a25d8f9afe814c0873ff9483cba166eae",
+    "outbound_network_denied": false,
+    "network_scope": "Root-authorized ordinary public component metadata/dependency resolution only",
+    "build_py_byte_exact_current_main": true,
+    "generated_sdkconfig_sha256": "b49e75dd37b20f828ca767849f44578c4dc37ad5fa7b5cfce6f71ae7358698db",
+    "generated_lock_sha256": "2d3d397a284462184e4711ca023db7d9a5030eaa67696aae3d78f1c6541c5386",
+    "build_signing_disabled": true,
+    "generation_command": [
+      "ninja",
+      "-C",
+      "build",
+      "lang_header"
+    ],
+    "compile_command": [
+      "ninja",
+      "-C",
+      "build",
+      "xiaozhi.elf"
+    ],
+    "compile_exit_code": 0,
+    "elf_sha256": "e5e2cafd5bbb61c6bf7dc75f1a5dc6145edab5f214ec7c183cb5aa163ddf052b",
+    "wrapper_exit_code": 0,
+    "seconds": 36.657
+  },
+  "elf_bytes": 49628624,
+  "firmware_bin_or_merged_bin_created": false,
+  "app_package_or_release_created": false,
+  "ci_matrix": {
+    "default_idf602_variants": 178,
+    "additional_unconditional_idf61_s31_variants": 2,
+    "matrix_sha256": "8296e0d659b395aecf25a2e13f144e0a634a7275be25e8fe762976c7afd26a01",
+    "local_hardware_network_limits": "S3 capture/WebSocket ELF compile+native no-capture controls only. Other target/network compilation remains CI gate; no actual network/device validation."
+  },
+  "review_status": "Pending final independent exact frozen source review",
+  "remaining_gates": [
+    "Feature checkpoint/PR and exact remote recovery",
+    "Independent integrated source GO",
+    "Applicable public CI",
+    "Root-controlled main integration",
+    "Separate release/deployment/signing/install/readback and physical acceptance unapproved"
+  ],
+  "style_checks": {
+    "authored_integration_excluding_unchanged_vendor": "PASS",
+    "full_staged_diff_check_exit_code": 2,
+    "inherited_vendor_findings": 51,
+    "inherited_vendor_files": 5,
+    "vendor_fidelity": "All5 flagged files byte-exact d6fc23cc reviewed source",
+    "root_disposition": "Explicit1Jan2027 preserve reviewed vendor bytes; no normalization and no behavioral or CI waiver"
+  }
+}

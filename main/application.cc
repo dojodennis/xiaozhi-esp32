@@ -24,10 +24,12 @@
 
 #include <driver/gpio.h>
 #include <esp_log.h>
+#include <esp_random.h>
 #include <esp_system.h>
 #include <arpa/inet.h>
 #include <cJSON.h>
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <initializer_list>
 #include <limits>
@@ -76,18 +78,24 @@ bool HasExactKeys(const cJSON* object, std::initializer_list<std::string_view> e
     return true;
 }
 
-bool IsApprovedShortText(const char* text) {
+bool IsApprovedTextUpTo(const char* text, size_t limit) {
     if (text == nullptr) {
         return false;
     }
     const size_t length = std::strlen(text);
-    if (length == 0 || length > 48) {
+    if (length == 0 || length > limit) {
         return false;
     }
     return std::all_of(text, text + length, [](unsigned char character) {
         return character >= 0x20 && character <= 0x7e;
     });
 }
+
+bool IsApprovedShortText(const char* text) { return IsApprovedTextUpTo(text, 48); }
+
+// Terminal face text: a shopping batch or read lists up to 24 '|'-separated
+// lines, so the face may run to 500 printable characters.
+bool IsApprovedFaceText(const char* text) { return IsApprovedTextUpTo(text, 500); }
 
 bool IsApprovedReceiptText(std::string_view text) {
     return text == "Found" || text == "No match" || text == "Draft only" || text == "Cancelled" ||
@@ -155,6 +163,13 @@ Application::~Application() {
 bool Application::SetDeviceState(DeviceState state) { return state_machine_.TransitionTo(state); }
 
 void Application::Initialize() {
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+    orbit_service_mode_.store(Settings("provisions", false).GetInt("dojo_service", 0) == 1);
+    if (IsOrbitService()) {
+        orbit_view_.store(OrbitView::Service);
+        dictation_screen_.store(true);
+    }
+#endif
     auto& board = Board::GetInstance();
     SetDeviceState(kDeviceStateStarting);
 
@@ -506,6 +521,7 @@ void Application::Run() {
         // when down/up both arrive before the main task handles their events.
         ServiceTimers();
         ServiceDictation();
+        TickOrbitService();
 #endif
         if (bits & MAIN_EVENT_CLOCK_TICK) {
             clock_ticks_++;
@@ -515,7 +531,8 @@ void Application::Run() {
 #if CONFIG_PROVISIONS_GATEWAY_REQUIRED
             HandleProvisionsGatewayMaintenance();
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
-            if (GetDeviceState() == kDeviceStateIdle)
+            if (GetDeviceState() == kDeviceStateIdle && !dictation_screen_.load() &&
+                orbit_view_.load() == OrbitView::Home && !ProvisionsTimerFaceShowing())
                 display->SetStatus(GetProvisionsIdleStatus());
 #endif
 #endif
@@ -964,11 +981,23 @@ void Application::InitializeProtocol() {
             return;
 #endif
 #if CONFIG_PROVISIONS_GATEWAY_REQUIRED
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+        if ((IsOrbitShoppingFace() || IsOrbitNotesFace()) &&
+            manual_listening_requested_.load(std::memory_order_acquire))
+            return;
+        if (!dictation_screen_.load() && !IsOrbitShoppingFace() && !IsOrbitNotesFace() &&
+            (manual_listening_requested_.load(std::memory_order_acquire) ||
+             ProvisionsReplyInterrupted() || !GetProtocol() ||
+             !protocol->IsCurrentVoiceTurn(protocol->voice_turn_id()))) {
+            return;
+        }
+#else
         if (manual_listening_requested_.load(std::memory_order_acquire) ||
             ProvisionsReplyInterrupted() || !GetProtocol() ||
             !protocol->IsCurrentVoiceTurn(protocol->voice_turn_id())) {
             return;
         }
+#endif
 #endif
         if (GetDeviceState() == kDeviceStateSpeaking) {
             audio_service_.PushPacketToDecodeQueue(std::move(packet));
@@ -989,7 +1018,13 @@ void Application::InitializeProtocol() {
         provisions::VoiceContext context;
         if (static_cast<WebsocketProtocol*>(protocol.get())->GetCaptureContext(context)) {
             auto recorder = std::atomic_load(&provisions_recorder_);
-            if (!recorder || !recorder->UpdateContext(context)) {
+            // Orbit Lite: a RAM-only capture tag for this socket. The stored
+            // (NVS) context and every retained full-gateway recording stay as
+            // they are, so they remain replayable when that gateway returns.
+            const bool accepted = recorder && (protocol->IsLiteMode()
+                                                   ? recorder->UseLiteContext(context)
+                                                   : recorder->UpdateContext(context));
+            if (!accepted) {
                 protocol->CloseAudioChannel();
                 return;
             }
@@ -1052,11 +1087,38 @@ void Application::InitializeProtocol() {
             ESP_LOGW(TAG, "Incoming JSON message has no type");
             return;
         }
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+        if (IsOrbitService() && strcmp(type->valuestring, "dojo_service") == 0) {
+            auto* websocket = static_cast<WebsocketProtocol*>(protocol.get());
+            if (websocket->ServiceReviewNegotiated())
+                OrbitServiceReviewFrame(root, protocol->session_id());
+            auto state = cJSON_GetObjectItemCaseSensitive(root, "state");
+            auto session = cJSON_GetObjectItemCaseSensitive(root, "session_id");
+            if (cJSON_IsString(state) && cJSON_IsString(session) &&
+                protocol->session_id() == session->valuestring) {
+                auto code = cJSON_GetObjectItemCaseSensitive(root, "code");
+                auto recording = cJSON_GetObjectItemCaseSensitive(root, "recording_id");
+                if (strcmp(state->valuestring, "discarded") == 0) {
+                    if (cJSON_IsString(recording) &&
+                        ProvisionsEndpointPolicy::IsCanonicalUuid(recording->valuestring))
+                        OrbitServiceFrame("discarded", recording->valuestring);
+                } else if (strcmp(state->valuestring, "pairing") != 0)
+                    OrbitServiceFrame(state->valuestring);
+                else if (cJSON_IsString(code) && strlen(code->valuestring) == 43 &&
+                         strspn(
+                             code->valuestring,
+                             "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") ==
+                             43)
+                    OrbitServiceFrame("pairing", code->valuestring);
+            }
+            return;
+        }
+#endif
 #if CONFIG_PROVISIONS_GATEWAY_REQUIRED
         if (protocol->IsLiteMode()) {
-            // Orbit Lite frames carry no session_id, turn_id or receipts and
-            // never close the channel; the strict gateway checks below do not
-            // apply. Unknown types are ignored.
+            // Orbit Lite accepts bounded voice controls plus negotiated timer
+            // snapshots/dismissal acknowledgements. Unknown types are ignored
+            // and never close the channel.
             HandleLiteGatewayFrame(root, type->valuestring);
             return;
         }
@@ -1090,6 +1152,20 @@ void Application::InitializeProtocol() {
         const bool timer_tts =
             strcmp(type->valuestring, "tts") == 0 &&
             (timer_player_.OwnsOutput() || cJSON_GetObjectItemCaseSensitive(root, "playback_id"));
+        if (timer_frame) {
+            // The gateway's answer to a physical dismissal. It never reaches the
+            // alarm player; a well-formed ack for an old request is harmless.
+            auto action = cJSON_GetObjectItemCaseSensitive(root, "action");
+            if (cJSON_IsString(action) && strcmp(action->valuestring, "dismiss_ack") == 0) {
+                auto* websocket = static_cast<WebsocketProtocol*>(protocol.get());
+                if (!websocket->TimersNegotiated() ||
+                    !timer_dismissals_.OnAck(root, protocol->session_id()))
+                    reject_gateway_frame();
+                else
+                    xEventGroupSetBits(event_group_, MAIN_EVENT_TIMER);
+                return;
+            }
+        }
         if (timer_frame || timer_tts) {
             auto* websocket = static_cast<WebsocketProtocol*>(protocol.get());
             if (!timer_player_.OnJson(root, protocol->session_id(), websocket->TimersNegotiated(),
@@ -1150,7 +1226,7 @@ void Application::InitializeProtocol() {
                                cJSON_IsString(reply_state) &&
                                strcmp(reply_state->valuestring, "heartbeat") == 0;
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
-        if (!heartbeat && timer_player_.Fenced()) {
+        if (!heartbeat && timer_player_.Fenced() && !dictation_screen_.load()) {
             reject_gateway_frame();
             return;
         }
@@ -1164,11 +1240,20 @@ void Application::InitializeProtocol() {
                 return;
             }
             gateway_turn = static_cast<uint32_t>(turn->valuedouble);
-            if (!GetProtocol() || !GetProtocol()->IsCurrentVoiceTurn(gateway_turn) ||
-                ProvisionsReplyInterrupted() ||
+            if (!GetProtocol()) {
+                return;
+            }
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+            // Talk-path guards belong on the paint callback. Dictation review
+            // must not be dropped here: local-capture listen zeroes
+            // capture_press, so ProvisionsReplyInterrupted() stays true.
+#else
+            if (ProvisionsReplyInterrupted() ||
+                !GetProtocol()->IsCurrentVoiceTurn(gateway_turn) ||
                 manual_listening_requested_.load(std::memory_order_acquire)) {
                 return;
             }
+#endif
         }
 #endif
 #if CONFIG_PROVISIONS_GATEWAY_REQUIRED
@@ -1198,6 +1283,15 @@ void Application::InitializeProtocol() {
                     reject_gateway_frame();
                     return;
                 }
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+                // Two sources must not fight over the dial: while ring timers are
+                // negotiated the player-derived update (ServiceTimers) wins and a
+                // phone-style snapshot is accepted by the gate but not painted.
+                if (static_cast<WebsocketProtocol*>(protocol_.get())->TimersNegotiated()) {
+                    ESP_LOGW(TAG, "Ignoring phone timer snapshot while ring timers own the dial");
+                    return;
+                }
+#endif
                 Schedule([this, update = std::move(update)]() {
                     ProvisionsTimerSnapshotCallback callback;
                     {
@@ -1234,11 +1328,23 @@ void Application::InitializeProtocol() {
             } else if (valid && (strcmp(state->valuestring, "success") == 0 ||
                                  strcmp(state->valuestring, "not_found") == 0 ||
                                  strcmp(state->valuestring, "warning") == 0)) {
-                valid = HasExactKeys(root, {"session_id", "type", "state", "text", "turn_id"}) &&
-                        cJSON_IsString(text) && IsApprovedShortText(text->valuestring);
-                terminal = valid;
-                if (valid) {
+                const bool text_ok =
+                    cJSON_IsString(text) && IsApprovedFaceText(text->valuestring);
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+                // Dictation review must not close the socket over an extra key.
+                if (text_ok && (dictation_screen_.load() || dictation_review_pending_)) {
+                    valid = true;
+                    terminal = true;
                     display_text = text->valuestring;
+                } else
+#endif
+                {
+                    valid = HasExactKeys(root, {"session_id", "type", "state", "text", "turn_id"}) &&
+                            text_ok;
+                    terminal = valid;
+                    if (valid) {
+                        display_text = text->valuestring;
+                    }
                 }
             } else {
                 valid = false;
@@ -1246,11 +1352,18 @@ void Application::InitializeProtocol() {
 
             if (!valid) {
                 ESP_LOGE(TAG, "Rejecting malformed Provisions state frame");
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+                if (dictation_screen_.load() || dictation_review_pending_)
+                    return;
+#endif
                 reject_gateway_frame();
                 return;
             }
             if (working) {
-                InvalidateProvisionsTtsTurn();
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+                if (!(dictation_screen_.load() || dictation_review_pending_))
+#endif
+                    InvalidateProvisionsTtsTurn();
                 Schedule(
                     [this, gateway_turn, gateway_session = std::string(session->valuestring)]() {
                         if (GetProtocol() && GetProtocol()->IsAudioChannelOpened() &&
@@ -1263,14 +1376,52 @@ void Application::InitializeProtocol() {
                 return;
             }
             if (terminal) {
-                InvalidateProvisionsTtsTurn();
-                Schedule([this, display, gateway_turn,
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+                if (!(dictation_screen_.load() || dictation_review_pending_ ||
+                      IsOrbitShoppingFace() || IsOrbitNotesFace()))
+#endif
+                    InvalidateProvisionsTtsTurn();
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+                const bool heard_ok = strcmp(state->valuestring, "success") == 0;
+#else
+                const bool heard_ok = false;
+#endif
+                Schedule([this, display, gateway_turn, heard_ok,
                           gateway_session = std::string(session->valuestring),
                           message = std::move(display_text)]() {
-                    if (!GetProtocol() || !GetProtocol()->IsAudioChannelOpened() ||
-                        GetProtocol()->session_id() != gateway_session ||
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+                    RememberShoppingListFace(message);
+                    RememberNotesFace(message);
+                    if (orbit_view_.load() == OrbitView::Shopping ||
+                        orbit_view_.load() == OrbitView::Notes) {
+                        if (GetProtocol() && GetProtocol()->IsAudioChannelOpened() &&
+                            GetProtocol()->session_id() == gateway_session) {
+                            SetProvisionsResponsePending(false);
+                        }
+                        return;
+                    }
+                    if (dictation_screen_.load()) {
+                        dictation_heard_ = message;
+                        dictation_heard_incoming_.clear();
+                        dictation_heard_ok_ = heard_ok;
+                        dictation_review_pending_ = true;
+                        dictation_heard_at_us_ = esp_timer_get_time();
+                        ESP_LOGI(TAG, "Dictation review face: %s", message.c_str());
+                        ServiceDictation();
+                        if (GetProtocol() && GetProtocol()->IsAudioChannelOpened() &&
+                            GetProtocol()->session_id() == gateway_session) {
+                            SetProvisionsResponsePending(false);
+                        }
+                        return;
+                    }
+#endif
+                    if (!GetProtocol() || GetProtocol()->session_id() != gateway_session) {
+                        return;
+                    }
+                    if (!GetProtocol()->IsAudioChannelOpened() ||
+                        ProvisionsReplyInterrupted() ||
                         !GetProtocol()->IsCurrentVoiceTurn(gateway_turn) ||
-                        ProvisionsReplyInterrupted() || manual_listening_requested_.load()) {
+                        manual_listening_requested_.load()) {
                         return;
                     }
                     SetProvisionsResponsePending(false);
@@ -1349,15 +1500,39 @@ void Application::InitializeProtocol() {
                     provisions_tts_turn_.WithCurrent(token, [this, &gateway_session,
                                                              gateway_turn]() {
                         if (!GetProtocol() || !GetProtocol()->IsAudioChannelOpened() ||
-                            GetProtocol()->session_id() != gateway_session ||
-                            !GetProtocol()->IsCurrentVoiceTurn(gateway_turn) ||
-                            ProvisionsReplyInterrupted() || manual_listening_requested_.load()) {
+                            GetProtocol()->session_id() != gateway_session) {
                             return;
                         }
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+                        if ((IsOrbitShoppingFace() || IsOrbitNotesFace()) &&
+                            manual_listening_requested_.load())
+                            return;
+                        if (!dictation_screen_.load() && !IsOrbitShoppingFace() &&
+                            !IsOrbitNotesFace() &&
+                            (!GetProtocol()->IsCurrentVoiceTurn(gateway_turn) ||
+                             ProvisionsReplyInterrupted() ||
+                             manual_listening_requested_.load())) {
+                            return;
+                        }
+#else
+                        if (!GetProtocol()->IsCurrentVoiceTurn(gateway_turn) ||
+                            ProvisionsReplyInterrupted() ||
+                            manual_listening_requested_.load()) {
+                            return;
+                        }
+#endif
                         SetProvisionsResponsePending(false);
                         aborted_ = false;
                         Board::GetInstance().SetPowerSaveLevel(PowerSaveLevel::PERFORMANCE);
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+                        if (dictation_screen_.load())
+                            dictation_readback_.store(true);
+#endif
                         SetDeviceState(kDeviceStateSpeaking);
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+                        if (dictation_screen_.load())
+                            ServiceDictation();
+#endif
                     });
                 });
 #else
@@ -1382,9 +1557,34 @@ void Application::InitializeProtocol() {
                     provisions_tts_turn_.WithCurrent(token, [this, &gateway_session,
                                                              gateway_turn]() {
                         if (!GetProtocol() || !GetProtocol()->IsAudioChannelOpened() ||
-                            GetProtocol()->session_id() != gateway_session ||
-                            !GetProtocol()->IsCurrentVoiceTurn(gateway_turn) ||
-                            ProvisionsReplyInterrupted() || manual_listening_requested_.load()) {
+                            GetProtocol()->session_id() != gateway_session) {
+                            return;
+                        }
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+                        if (dictation_screen_.load()) {
+                            dictation_readback_.store(false);
+                            if (!dictation_heard_.empty()) {
+                                dictation_heard_at_us_ = esp_timer_get_time();
+                                dictation_heard_voice_done_ = true;
+                            }
+                            SetProvisionsResponsePending(false);
+                            Board::GetInstance().SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
+                            if (GetDeviceState() == kDeviceStateSpeaking)
+                                SetDeviceState(kDeviceStateIdle);
+                            ServiceDictation();
+                            return;
+                        }
+                        if (IsOrbitShoppingFace() || IsOrbitNotesFace()) {
+                            SetProvisionsResponsePending(false);
+                            Board::GetInstance().SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
+                            if (GetDeviceState() == kDeviceStateSpeaking)
+                                SetDeviceState(kDeviceStateIdle);
+                            return;
+                        }
+#endif
+                        if (!GetProtocol()->IsCurrentVoiceTurn(gateway_turn) ||
+                            ProvisionsReplyInterrupted() ||
+                            manual_listening_requested_.load()) {
                             return;
                         }
                         SetProvisionsResponsePending(false);
@@ -1496,9 +1696,22 @@ void Application::InitializeProtocol() {
                     ]() {
                         if (!GetProtocol() || !GetProtocol()->IsAudioChannelOpened() ||
                             GetProtocol()->session_id() != gateway_session ||
-                            GetDeviceState() != kDeviceStateSpeaking ||
-                            !GetProtocol()->IsCurrentVoiceTurn(gateway_turn) ||
-                            ProvisionsReplyInterrupted() || manual_listening_requested_.load()) {
+                            GetDeviceState() != kDeviceStateSpeaking) {
+                            return;
+                        }
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+                        if (orbit_view_.load() == OrbitView::Shopping) {
+                            RememberShoppingListSpeech(message);
+                            return;
+                        }
+                        if (orbit_view_.load() == OrbitView::Notes)
+                            return;
+                        if (dictation_screen_.load())
+                            return;
+#endif
+                        if (!GetProtocol()->IsCurrentVoiceTurn(gateway_turn) ||
+                            ProvisionsReplyInterrupted() ||
+                            manual_listening_requested_.load()) {
                             return;
                         }
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
@@ -1667,8 +1880,11 @@ const char* Application::GetProvisionsIdleStatus() const {
             return "Capture unavailable";
         if (recorder->RetryPending())
             return "Retry queued";
-        if (recorder->NeedsAttention())
-            return recorder->CanRetry() ? "Hold blue to retry" : "Recording kept";
+        // Only a storage/context fault is an error. A recording the server
+        // retired (needs_attention) or whose offers ran out stays in flash
+        // without holding the face on "Please try again"; blue hold still retries.
+        if (recorder->HasFault())
+            return "Recording kept";
         if (recorder->PendingCount() > 0)
             return "Saved on Orbit";
     }
@@ -1704,7 +1920,11 @@ void Application::NoteProvisionsOnline() {
 void Application::SetProvisionsResponsePending(bool pending) {
     provisions_response_pending_.store(pending);
     provisions_response_ticks_ = 0;
-    if (GetDeviceState() == kDeviceStateIdle) {
+    if (GetDeviceState() == kDeviceStateIdle
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+        && !dictation_screen_.load() && !IsOrbitShoppingFace() && !IsOrbitNotesFace()
+#endif
+    ) {
         Board::GetInstance().GetDisplay()->SetStatus(GetProvisionsIdleStatus());
     }
 }
@@ -1716,9 +1936,10 @@ void Application::InvalidateProvisionsTtsTurn() {
 
 // ---- Orbit Lite ------------------------------------------------------------
 // Thin gateway (provisions.mode == "lite"): stock xiaozhi tts/stt frames plus
-// {"type":"provisions","state":"face",...}. No session/turn correlation, no
-// fence, receipt, grant or timer authority. Playback is jitter-buffered; the
-// Talk press aborts and records on the same hold. See docs/orbit-lite-mode.md.
+// {"type":"provisions","state":"face",...}. The one correlated control is an
+// exact capture_consumed acknowledgement after a completed reply; it is not a
+// durable transcript receipt. No fence, grant or timer authority. Playback is
+// jitter-buffered; Talk aborts and records on the same hold.
 
 bool Application::PushLitePlayback(std::unique_ptr<AudioStreamPacket>& packet) {
     // Called under the jitter buffer lock from the socket or pump-timer task.
@@ -1775,6 +1996,29 @@ void Application::FinishLiteTurn() {
 // Socket task. Parses here, renders on the main task.
 void Application::HandleLiteGatewayFrame(const cJSON* root, const char* type) {
     auto display = Board::GetInstance().GetDisplay();
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+    if (strcmp(type, "timer") == 0) {
+        auto protocol = GetProtocol();
+        auto action = cJSON_GetObjectItemCaseSensitive(root, "action");
+        if (!protocol || !cJSON_IsString(action)) {
+            ESP_LOGW(TAG, "Ignoring invalid Orbit Lite timer frame");
+            return;
+        }
+        auto* websocket = static_cast<WebsocketProtocol*>(protocol.get());
+        bool accepted = false;
+        if (strcmp(action->valuestring, "dismiss_ack") == 0) {
+            accepted = websocket->TimersNegotiated() &&
+                       timer_dismissals_.OnAck(root, protocol->session_id());
+        } else if (strcmp(action->valuestring, "snapshot") == 0) {
+            accepted = timer_player_.OnJson(root, protocol->session_id(),
+                                            websocket->TimersNegotiated(),
+                                            provisions_physical_press_.id());
+        }
+        if (!accepted)
+            ESP_LOGW(TAG, "Ignoring unsupported Orbit Lite timer frame");
+        return;
+    }
+#endif
     if (strcmp(type, "tts") == 0) {
         auto state = cJSON_GetObjectItem(root, "state");
         if (!cJSON_IsString(state)) {
@@ -1850,6 +2094,19 @@ void Application::HandleLiteGatewayFrame(const cJSON* root, const char* type) {
     }
     if (strcmp(type, "provisions") == 0) {
         auto state = cJSON_GetObjectItem(root, "state");
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+        if (cJSON_IsString(state) && strcmp(state->valuestring, "capture_consumed") == 0) {
+            const auto protocol = GetProtocol();
+            auto recorder = std::atomic_load(&provisions_recorder_);
+            provisions::VoiceCaptureReceipt receipt;
+            if (!protocol || !recorder ||
+                !provisions::ParseLiteCaptureConsumed(root, protocol->session_id(), receipt) ||
+                !recorder->Acknowledge(receipt)) {
+                ESP_LOGW(TAG, "Ignoring invalid Orbit Lite capture acknowledgement");
+            }
+            return;
+        }
+#endif
         if (!cJSON_IsString(state) || strcmp(state->valuestring, "face") != 0) {
             ESP_LOGD(TAG, "Ignoring Orbit Lite provisions frame");
             return;
@@ -1870,7 +2127,7 @@ void Application::HandleLiteGatewayFrame(const cJSON* root, const char* type) {
         });
         return;
     }
-    // Fence, receipt, grant, timer authority, heartbeat: not part of lite.
+    // Fence, receipt, grant and heartbeat: not part of lite.
     ESP_LOGD(TAG, "Ignoring %s frame in Orbit Lite mode", type);
 }
 
@@ -1884,13 +2141,18 @@ void Application::RenderLiteFace(provisions::lite::Face face, const std::string&
     const auto render = provisions::lite::RenderFor(face);
     lite_idle_status_.store(render.idle_status);
     if (provisions::lite::EndsTurn(face)) {
-        provisions_tts_deadline_us_.store(0);
-        if (GetDeviceState() == kDeviceStateSpeaking) {
-            ResetLitePlayback();
-            audio_service_.ResetDecoder();
-            SetDeviceState(kDeviceStateIdle);
+        const bool draining_reply =
+            face == Face::kReady && GetDeviceState() == kDeviceStateSpeaking &&
+            lite_playback_.state() == LitePlaybackBuffer::State::kDraining;
+        if (!draining_reply) {
+            provisions_tts_deadline_us_.store(0);
+            if (GetDeviceState() == kDeviceStateSpeaking) {
+                ResetLitePlayback();
+                audio_service_.ResetDecoder();
+                SetDeviceState(kDeviceStateIdle);
+            }
+            SetProvisionsResponsePending(false);
         }
-        SetProvisionsResponsePending(false);
     }
     if (render.status != nullptr && GetDeviceState() == kDeviceStateIdle) {
         display->SetStatus(face == Face::kReady ? GetProvisionsIdleStatus() : render.status);
@@ -1904,22 +2166,29 @@ void Application::RenderLiteFace(provisions::lite::Face face, const std::string&
 }
 
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
-// The lite gateway keeps no intake and sends no capture_receipt. The upload's
-// own `listen stop` (or the decision not to upload a deferred capture) is the
-// receipt: retire the journal slot exactly as a durable receipt would.
-void Application::AcknowledgeLiteUpload(
-    const std::shared_ptr<const provisions::VoiceReplay>& replay) {
+// The Lite gateway sends no durable capture_receipt. The upload's
+// own `listen stop` proves only that the bytes left the device, never that a
+// server committed them, so it is not a receipt: the journal entry is kept in
+// flash and marked "uploaded, awaiting server receipt" so it stops being
+// re-offered every 30 s. Only a correlated durable capture_receipt (full
+// gateway) or the bounded show-time eviction in the recorder removes it.
+void Application::MarkLiteUploaded(const std::shared_ptr<const provisions::VoiceReplay>& replay) {
     auto recorder = std::atomic_load(&provisions_recorder_);
     if (!recorder || !replay) {
         return;
     }
-    provisions::VoiceCaptureReceipt receipt;
-    receipt.capture = replay->capture;
-    receipt.bytes = replay->bytes;
-    receipt.digest = replay->digest;
-    receipt.durable = true;
-    if (!recorder->Acknowledge(receipt)) {
-        ESP_LOGW(TAG, "Orbit Lite: receipt queue full; the capture stays journalled");
+    // A full-journal Live-only replay has no local slot. Its successful upload
+    // must not manufacture an awaiting marker or imply a retained copy.
+    if (replay->slot == provisions::VoiceOutbox::kSlots)
+        return;
+    uint64_t uploaded_unix_ms = 0;
+    if (has_server_time_) {
+        timeval now{};
+        if (gettimeofday(&now, nullptr) == 0 && now.tv_sec > 0)
+            uploaded_unix_ms = static_cast<uint64_t>(now.tv_sec) * 1000 + now.tv_usec / 1000;
+    }
+    if (!recorder->MarkUploadedAwaitingReceipt(*replay, uploaded_unix_ms)) {
+        ESP_LOGW(TAG, "Orbit Lite: upload mark not queued; the capture stays journalled");
     }
 }
 #endif
@@ -1929,6 +2198,13 @@ void Application::HandleVoiceRecordingResult(provisions::VoiceRecorder::Result r
                                              uint32_t press) {
     using Result = provisions::VoiceRecorder::Result;
     auto recorder = std::atomic_load(&provisions_recorder_);
+    if (result == Result::DictationDiscarded) {
+        if (IsOrbitService()) {
+            orbit_service_status_ = "Discarded at desk";
+            PaintOrbitService();
+        }
+        return;
+    }
     if (result == Result::DictationReady) {
         if (dictation_screen_.load() && manual_listening_requested_.load() &&
             provisions_physical_press_.IsCurrent(press))
@@ -1942,6 +2218,21 @@ void Application::HandleVoiceRecordingResult(provisions::VoiceRecorder::Result r
         if (provisions_recording_was_dictation_ && recorder && !recorder->DictationBusy() &&
             provisions_recording_started_press_ == 0)
             provisions_recording_saving_.store(false);
+        ServiceDictation();
+        return;
+    }
+    if (result == Result::DictationRecorded) {
+        {
+            std::lock_guard<std::mutex> lock(provisions_recording_control_mutex_);
+            if (press != 0 && provisions_physical_press_.IsCurrent(press) &&
+                !manual_listening_requested_.load()) {
+                auto& board = Board::GetInstance();
+                if (!dictation_screen_.load())
+                    board.GetDisplay()->ShowLocalCaptureReceipt();
+                board.PulseLocalCaptureHaptic(90);
+                audio_service_.PlayLocalFeedback(Lang::Sounds::OGG_SUCCESS);
+            }
+        }
         ServiceDictation();
         return;
     }
@@ -1959,7 +2250,11 @@ void Application::HandleVoiceRecordingResult(provisions::VoiceRecorder::Result r
                 audio_service_.StopLocalRecording(press);
                 provisions_recording_saving_.store(false);
                 provisions_recording_failed_.store(true);
-            } else if (result == Result::Synced) {
+            } else if (result == Result::LiveOnly) {
+                provisions_recording_saving_.store(false);
+                provisions_recording_local_.store(false);
+                provisions_recording_failed_.store(false);
+            } else if (result == Result::Synced || result == Result::Consumed) {
                 provisions_recording_local_.store(false);
             }
         }
@@ -1990,6 +2285,16 @@ void Application::HandleVoiceRecordingResult(provisions::VoiceRecorder::Result r
         std::lock_guard<std::mutex> lock(provisions_recording_control_mutex_);
         if (provisions_physical_press_.IsCurrent(press) && !manual_listening_requested_.load())
             audio_service_.PlayLocalFeedback(provisions::feedback::kFailed);
+    } else if (result == Result::Uploaded) {
+        // Orbit Lite: sent, still on the ring, unconfirmed by any server receipt.
+        if (!manual_listening_requested_.load() && GetDeviceState() == kDeviceStateIdle)
+            Board::GetInstance().GetDisplay()->SetChatMessage(
+                "system", "Sent. Kept on Orbit until confirmed.");
+    } else if (result == Result::Evicted) {
+        ESP_LOGW(TAG,
+                 "Orbit Lite: evicted the oldest uploaded-awaiting-receipt capture (press %u) "
+                 "older than 30 min to journal a new press",
+                 static_cast<unsigned>(press));
     } else if (result == Result::NeedsAttention && !manual_listening_requested_.load()) {
         Board::GetInstance().GetDisplay()->SetChatMessage(
             "system", recorder && recorder->CanRetry() ? "Recording kept. Hold blue to retry."
@@ -2005,11 +2310,19 @@ void Application::HandleVoiceRecordingResult(provisions::VoiceRecorder::Result r
 }
 
 void Application::SendVoiceRecording(std::shared_ptr<const provisions::VoiceReplay> replay) {
-    if (timer_player_.Fenced())
+    // An alarm-stop capture is exempt from the timer fence: the fence exists to
+    // keep ordinary traffic off the air while an alarm owns the slot, and this
+    // capture is the one utterance that can end it.
+    const bool alarm_stop =
+        replay && replay->press != 0 && replay->press == alarm_listen_press_.load();
+    if (timer_player_.Fenced() && !alarm_stop)
         return;
     auto protocol = GetProtocol();
-    if (!protocol || !protocol->IsAudioChannelOpened() || manual_listening_requested_.load() ||
-        GetDeviceState() != kDeviceStateIdle || provisions_response_pending_.load())
+    const bool service_upload = IsOrbitService() && replay && replay->capture.IsDictation();
+    if (!protocol || !protocol->IsAudioChannelOpened() ||
+        (!service_upload &&
+         (manual_listening_requested_.load() || GetDeviceState() != kDeviceStateIdle)) ||
+        provisions_response_pending_.load())
         return;
     bool expected = false;
     if (!provisions_network_busy_.compare_exchange_strong(expected, true))
@@ -2017,15 +2330,15 @@ void Application::SendVoiceRecording(std::shared_ptr<const provisions::VoiceRepl
     const uint32_t physical = provisions_physical_press_.id();
     const bool deferred =
         replay->capture.IsDictation() || replay->press == 0 || replay->press != physical;
-    if (protocol->IsLiteMode() && deferred) {
-        // Orbit Lite has no durable intake: a capture that missed its own press
-        // (reboot, re-offer, superseded press) would be spoken back out of
-        // context. Retire it locally so it cannot fill the four journal slots.
-        ESP_LOGW(TAG, "Orbit Lite: retiring a deferred capture without upload");
-        AcknowledgeLiteUpload(replay);
+    if (protocol->IsLiteMode() && replay->capture.IsDictation()) {
+        // Explicitly unsupported on lite: dictation is never negotiated there.
+        // The segment stays journalled for the full gateway; nothing is retired.
+        ESP_LOGD(TAG, "Orbit Lite: dictation segment kept; it needs the full gateway");
         provisions_network_busy_.store(false);
         return;
     }
+    // Orbit Lite deferred captures (reboot, re-offer, superseded press) are
+    // uploaded like any other; a capture is never retired without an upload.
     if (!deferred) {
         provisions_capture_press_.store(physical);
         SetProvisionsResponsePending(true);
@@ -2036,8 +2349,10 @@ void Application::SendVoiceRecording(std::shared_ptr<const provisions::VoiceRepl
         std::shared_ptr<const provisions::VoiceReplay> replay;
         uint32_t physical;
         bool deferred;
+        bool alarm_stop;
     };
-    auto* work = new (std::nothrow) Upload{this, protocol, std::move(replay), physical, deferred};
+    auto* work =
+        new (std::nothrow) Upload{this, protocol, std::move(replay), physical, deferred, alarm_stop};
     if (!work ||
         xTaskCreate(
             [](void* argument) {
@@ -2048,20 +2363,22 @@ void Application::SendVoiceRecording(std::shared_ptr<const provisions::VoiceRepl
                         ->SendStoredRecording(
                             *work->replay, work->deferred,
                             [app, physical = work->physical, protocol = work->protocol]() {
-                                return !app->manual_listening_requested_.load() &&
-                                       app->provisions_physical_press_.id() == physical &&
-                                       app->GetProtocol() == protocol;
-                            });
+                                return app->GetProtocol() == protocol &&
+                                       (app->IsOrbitService() ||
+                                        (!app->manual_listening_requested_.load() &&
+                                         app->provisions_physical_press_.id() == physical));
+                            },
+                            work->alarm_stop);
                 app->Schedule([app, protocol = work->protocol, physical = work->physical, sent,
                                replay = std::move(work->replay)]() {
                     app->provisions_network_busy_.store(false);
                     if (app->GetProtocol() != protocol)
                         return;
-                    // Orbit Lite sends no capture receipt: the upload's own
-                    // `listen stop` is the receipt, so the journal slot is
-                    // retired here instead of re-offered every 30 s.
+                    // Upload alone is not completion: keep the journal slot and
+                    // mark it awaiting the gateway's exact capture_consumed
+                    // acknowledgement. Nothing is erased here.
                     if (sent && protocol->IsLiteMode())
-                        app->AcknowledgeLiteUpload(replay);
+                        app->MarkLiteUploaded(replay);
                     if (!sent && app->provisions_physical_press_.id() == physical)
                         app->SetProvisionsResponsePending(false);
                     if (app->GetDeviceState() == kDeviceStateIdle)
@@ -2144,6 +2461,10 @@ void Application::ReconnectVoiceGateway() {
 #endif
 
 void Application::HandleProvisionsGatewayMaintenance() {
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+    if (IsOrbitWifiSetup())
+        return;
+#endif
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
     if (manual_listening_requested_.load())
         return;
@@ -2311,6 +2632,10 @@ void Application::HandleProvisionsGatewayMaintenance() {
 void Application::ToggleChatState() { xEventGroupSetBits(event_group_, MAIN_EVENT_TOGGLE_CHAT); }
 
 void Application::StartListening() {
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+    if (IsOrbitWifiSetup())
+        return;
+#endif
 #if CONFIG_PROVISIONS_GATEWAY_REQUIRED
     if (!provisions_physical_press_.Begin()) {
         manual_listening_requested_.store(false, std::memory_order_release);
@@ -2361,8 +2686,10 @@ bool Application::BeginLocalRecordingOnMain() {
     if (press <= dictation_closed_press_.load())
         return false;
     audio_service_.CancelLocalFeedback();
-    if (auto protocol = GetProtocol())
-        static_cast<WebsocketProtocol*>(protocol.get())->InterruptStoredRecording();
+    if (!IsOrbitService()) {
+        if (auto protocol = GetProtocol())
+            static_cast<WebsocketProtocol*>(protocol.get())->InterruptStoredRecording();
+    }
     uint64_t captured_ms = 0;
     if (has_server_time_) {
         timeval now{};
@@ -2370,12 +2697,17 @@ bool Application::BeginLocalRecordingOnMain() {
             captured_ms = static_cast<uint64_t>(now.tv_sec) * 1000 + now.tv_usec / 1000;
     }
     bool began = false;
-    if (dictation_screen_.load()) {
-        if (recorder && recorder->DictationAuthorization() != dictation_authorization_seen_) {
-            dictation_authorization_seen_ = recorder->DictationAuthorization();
+    const bool dictation = IsOrbitService() || dictation_screen_.load();
+    if (dictation) {
+        if (IsLiteMode()) {
+            // Dictation needs the negotiated full-gateway route; lite never
+            // negotiates it. The screen already reads "Dictation needs the
+            // full gateway". BeginDictation() is not attempted.
             FenceDictationThrough(press);
             return false;
         }
+        if (recorder && recorder->DictationAuthorization() != dictation_authorization_seen_)
+            dictation_authorization_seen_ = recorder->DictationAuthorization();
         if (!recorder || !dictation_has_assignment_proof_) {
             FenceDictationThrough(press);
             return false;
@@ -2383,6 +2715,7 @@ bool Application::BeginLocalRecordingOnMain() {
         if (!recorder->CanDictate(press, dictation_assignment_proof_, captured_ms)) {
             if (!recorder->DictationPreparing(press))
                 FenceDictationThrough(press);
+            PlaySound(Lang::Sounds::OGG_POPUP);
             return false;
         }
         began = recorder->BeginDictation(press, captured_ms);
@@ -2391,6 +2724,10 @@ bool Application::BeginLocalRecordingOnMain() {
     } else
         began = recorder && recorder->Begin(press, captured_ms);
     if (!began) {
+        // The previous clip still owns a buffer and still uploads. Saying the
+        // save failed here made a shopping add look rejected.
+        if (recorder && recorder->CaptureOpen())
+            return false;
         if (provisions_physical_press_.id() == press && manual_listening_requested_.load()) {
             provisions_recording_failed_.store(true);
             Schedule([this, press]() {
@@ -2400,7 +2737,7 @@ bool Application::BeginLocalRecordingOnMain() {
         return false;
     }
     provisions_recording_started_press_ = press;
-    provisions_recording_was_dictation_ = dictation_screen_.load();
+    provisions_recording_was_dictation_ = dictation;
     provisions_recording_failed_.store(false);
     provisions_recording_saving_.store(false);
     provisions_recording_local_.store(false);
@@ -2417,23 +2754,32 @@ bool Application::BeginLocalRecordingOnMain() {
 }
 
 void Application::EndLocalRecordingOnMain() {
-    std::lock_guard<std::mutex> lock(provisions_recording_control_mutex_);
-    if (manual_listening_requested_.load())
-        return;  // An older stop event cannot close the newer still-held press.
-    const uint32_t press = provisions_physical_press_.id();
-    const uint32_t started = provisions_recording_started_press_;
-    if (auto recorder = std::atomic_load(&provisions_recorder_))
-        recorder->Release(press);
-    audio_service_.StopLocalRecording();
-    if (started != 0) {
+    {
+        std::lock_guard<std::mutex> lock(provisions_recording_control_mutex_);
+        if (manual_listening_requested_.load())
+            return;  // An older stop event cannot close the newer still-held press.
+        const uint32_t press = provisions_physical_press_.id();
+        const uint32_t started = provisions_recording_started_press_;
         if (auto recorder = std::atomic_load(&provisions_recorder_))
-            recorder->Release(started);
-        provisions_recording_saving_.store(!provisions_recording_failed_.load());
+            recorder->Release(press);
+        audio_service_.StopLocalRecording();
+        if (started != 0) {
+            if (auto recorder = std::atomic_load(&provisions_recorder_))
+                recorder->Release(started);
+            provisions_recording_saving_.store(!provisions_recording_failed_.load());
+        }
+        provisions_recording_started_press_ = 0;
+        audio_service_.CloseVoiceUploadGate();
+        if (!dictation_screen_.load())
+            audio_service_.ResetDecoder();
+        audio_service_.ReconcileLocalRecording(press);
     }
-    provisions_recording_started_press_ = 0;
-    audio_service_.CloseVoiceUploadGate();
-    audio_service_.ResetDecoder();
-    audio_service_.ReconcileLocalRecording(press);
+    if (dictation_screen_.load()) {
+        dictation_review_pending_ = true;
+        dictation_review_since_us_ = esp_timer_get_time();
+        if (dictation_heard_.empty() && dictation_heard_incoming_.empty())
+            Board::GetInstance().GetDisplay()->SetDictationScreen(true, "Saving", "Start");
+    }
 }
 
 void Application::RetrySavedVoiceRecording() {
@@ -2546,10 +2892,23 @@ void Application::ContinueOpenAudioChannel(ListeningMode mode) {
 
 void Application::HandleStartListeningEvent() {
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
+    if (IsOrbitWifiSetup())
+        return;
     // Physical atomics already revoked old output and closed released input.
     // Perform the heavy work here, outside the button's ESP_TIMER_TASK stack.
-    AbortSpeaking(kAbortReasonNone);
+    if (!IsOrbitService())
+        AbortSpeaking(kAbortReasonNone);
     Board::GetInstance().SetPowerSaveLevel(PowerSaveLevel::PERFORMANCE);
+    if (provisions_timer_ringing_) {
+        // A physical stop attempt must not record the vibration motor through
+        // the microphone. Keep the takeover visible, but silence its output
+        // before admitting the first sample and until this turn settles.
+        const int64_t now_us = esp_timer_get_time();
+        alarm_output_held_ = true;
+        alarm_hold_since_us_ = now_us;
+        alarm_hold_until_us_ = now_us + 10LL * 1000 * 1000;
+        Board::GetInstance().GetDisplay()->PauseTimerAlarmOutput(true);
+    }
     if (BeginLocalRecordingOnMain() && manual_listening_requested_.load()) {
         if (GetDeviceState() == kDeviceStateNotifying)
             StopNotification();
@@ -2685,6 +3044,9 @@ void Application::HandleWakeWordDetectedEvent() {
             ;
 
         if (state == kDeviceStateListening) {
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+            GetProtocol()->SetListenShopping(orbit_view_.load() == OrbitView::Shopping);
+#endif
             GetProtocol()->SendStartListening(GetDefaultListeningMode());
             audio_service_.ResetDecoder();
             audio_service_.PlaySound(Lang::Sounds::OGG_POPUP);
@@ -2777,6 +3139,9 @@ void Application::HandleStateChangedEvent() {
     switch (new_state) {
         case kDeviceStateUnknown:
         case kDeviceStateIdle:
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+            if (!dictation_screen_.load() && !IsOrbitShoppingFace() && !IsOrbitNotesFace()) {
+#endif
 #if CONFIG_PROVISIONS_GATEWAY_REQUIRED
             display->SetStatus(GetProvisionsIdleStatus());
 #else
@@ -2784,6 +3149,9 @@ void Application::HandleStateChangedEvent() {
 #endif
             display->ClearChatMessages();    // Clear messages first
             display->SetEmotion("neutral");  // Then set emotion (wechat mode checks child count)
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+            }
+#endif
             audio_service_.EnableVoiceProcessing(false);
             audio_service_.EnableWakeWordDetection(true);
             break;
@@ -2794,13 +3162,16 @@ void Application::HandleStateChangedEvent() {
             break;
         case kDeviceStateListening:
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
+            if (!IsOrbitShoppingFace() && !IsOrbitNotesFace()) {
             display->SetStatus(audio_service_.IsLocalRecordingReady(provisions_physical_press_.id())
                                    ? Lang::Strings::LISTENING
                                    : "Preparing microphone");
+            display->SetEmotion("neutral");
+            }
 #else
             display->SetStatus(Lang::Strings::LISTENING);
-#endif
             display->SetEmotion("neutral");
+#endif
 
             // Make sure the audio processor is running
             if (play_popup_on_listening_ || !audio_service_.IsAudioProcessorRunning()) {
@@ -2818,7 +3189,10 @@ void Application::HandleStateChangedEvent() {
             }
             break;
         case kDeviceStateSpeaking:
-            display->SetStatus(Lang::Strings::SPEAKING);
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+            if (!dictation_screen_.load() && !IsOrbitShoppingFace() && !IsOrbitNotesFace())
+#endif
+                display->SetStatus(Lang::Strings::SPEAKING);
 
             if (listening_mode_ != kListeningModeRealtime) {
                 audio_service_.EnableVoiceProcessing(false);
@@ -2874,6 +3248,9 @@ void Application::StartListeningAudio() {
     const auto physical_press = provisions_physical_press_.id();
 #endif
     // Send the start listening command
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+    GetProtocol()->SetListenShopping(orbit_view_.load() == OrbitView::Shopping);
+#endif
     GetProtocol()->SendStartListening(listening_mode_);
 #if CONFIG_PROVISIONS_GATEWAY_REQUIRED
     if (!GetProtocol()->IsCurrentVoiceTurn(GetProtocol()->voice_turn_id())) {
@@ -3004,7 +3381,10 @@ void Application::AbortSpeaking(AbortReason reason) {
     InvalidateProvisionsTtsTurn();
     SetProvisionsResponsePending(false);
     Board::GetInstance().SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
-    Board::GetInstance().GetDisplay()->SetStatus("Listening");
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+    if (!IsOrbitShoppingFace() && !IsOrbitNotesFace())
+#endif
+        Board::GetInstance().GetDisplay()->SetStatus("Listening");
     audio_service_.ResetDecoder();
     // Orbit Lite: the press cuts playback now and flushes the jitter buffer;
     // the abort frame below is the fork's existing shape
@@ -3319,14 +3699,220 @@ void Application::ServiceTimers() {
                        audio_service_.IsLocalInputIdle() && audio_service_.IsPlaybackIdle();
     timer_player_.Service(session, negotiated, ready, provisions_physical_press_.id(),
                           esp_timer_get_time());
+    timer_dismissals_.Service(session, negotiated, esp_timer_get_time(),
+                              [&protocol](const std::string& frame) {
+                                  return protocol && static_cast<WebsocketProtocol*>(protocol.get())
+                                                         ->SendTimerReceipt(frame);
+                              });
     timeval now{};
     if (has_server_time_.load())
         gettimeofday(&now, nullptr);
-    const auto snapshot = timer_player_.GetSnapshot();
+    auto snapshot = timer_player_.GetSnapshot();
+    // A timer the chef dismissed stays off the dial and takeover until the
+    // gateway's snapshot drops it or raises its revision.
+    timer_dismissals_.Filter(snapshot);
+    const int64_t trusted_now_ms = static_cast<int64_t>(now.tv_sec) * 1000 + now.tv_usec / 1000;
     Board::GetInstance().GetDisplay()->SetTimerText(
         negotiated && snapshot.session_id == session
-            ? provisions::timers::DisplayText(
-                  snapshot, static_cast<int64_t>(now.tv_sec) * 1000 + now.tv_usec / 1000)
+            ? provisions::timers::DisplayText(snapshot, trusted_now_ms)
             : "");
+    // The crest dial listens to the same consumer as the phone-style
+    // timer_snapshot frame. While timers are negotiated the player-derived
+    // update is the dial's only source (see the timer_snapshot gate); the link
+    // repaints only when the timer set actually changed.
+    bool ringing = false;
+    for (const auto& timer : snapshot.timers) {
+        if (timer.deadline_ms > 0 && trusted_now_ms > 0 && timer.deadline_ms <= trusted_now_ms) {
+            ringing = true;
+            break;
+        }
+    }
+    provisions_timer_ringing_ = ringing && negotiated && snapshot.session_id == session;
+    // The alarm player owns the speaker for the whole ring, so the player's own
+    // readiness (which requires idle playback) would never let a listening
+    // window open. Listening needs the mic and the radio, not the speaker.
+    const bool listen_ready =
+        GetDeviceState() == kDeviceStateIdle && !manual_listening_requested_.load() &&
+        !provisions_response_pending_.load() && !provisions_network_busy_.load() &&
+        !provisions_recording_saving_.load() && audio_service_.IsLocalInputIdle();
+    ServiceAlarmListening(ringing && negotiated && snapshot.session_id == session, listen_ready,
+                          esp_timer_get_time());
+    ProvisionsTimerSnapshot::Update update;
+    if (timer_dial_link_.Reconcile(snapshot, session, negotiated, trusted_now_ms, update))
+        Schedule([this, update = std::move(update)]() {
+            ProvisionsTimerSnapshotCallback callback;
+            {
+                std::lock_guard<std::mutex> lock(provisions_timer_snapshot_callback_mutex_);
+                callback = provisions_timer_snapshot_callback_;
+            }
+            if (callback)
+                callback(update);
+        });
 }
+
+// Hands-free stop. While a timer rings, open a short listening window so the
+// chef can say "stop" without touching the ring: six windows of 3 s, six
+// seconds apart, then silence — a ring that listens for the whole alarm would
+// hold the radio at full clock and fill the capture slots with kitchen noise.
+// The first window waits for the local chime and spoken timer name; otherwise
+// StartListening aborts that announcement before its first audio packet arrives.
+// The motor is quiet for the duration; a press still works throughout.
+void Application::ServiceAlarmListening(bool ringing, bool ready, int64_t now_us) {
+    constexpr int64_t kWindowUs = 3LL * 1000 * 1000;
+    constexpr int64_t kSpacingUs = 6LL * 1000 * 1000;
+    constexpr int64_t kAnnouncementGraceUs = 4LL * 1000 * 1000;
+    constexpr int kMaxWindows = 6;
+    // After the window closes the ring stays quiet while the stop is heard and
+    // settled: on 13 Sept that took 5.4 s, and resuming after the 3 s window
+    // had it buzzing again before the settle arrived, so the chef reached for
+    // the button. Resume once the turn has gone quiet, the timer stops ringing,
+    // or ten seconds pass - whichever is first.
+    constexpr int64_t kHoldMaxUs = 10LL * 1000 * 1000;
+    constexpr int64_t kHoldMinUs = 1500LL * 1000;
+    auto* display = Board::GetInstance().GetDisplay();
+    if (alarm_output_held_) {
+        const bool turn_quiet = !provisions_recording_saving_.load() &&
+                                !provisions_network_busy_.load() &&
+                                !provisions_response_pending_.load() &&
+                                !manual_listening_requested_.load();
+        if (!ringing || now_us >= alarm_hold_until_us_ ||
+            (now_us >= alarm_hold_since_us_ + kHoldMinUs && turn_quiet)) {
+            alarm_output_held_ = false;
+            display->PauseTimerAlarmOutput(false);
+            // The ring resumes here, on phase 0 (motor). Count the spacing to
+            // the next window from this resume: measured from the window that
+            // opened, a hold of six seconds or more had already used it up, so
+            // the next window opened in this same pass and the chime - phase 1,
+            // one second after resume - never got a beat. Motor blip, no sound.
+            if (ringing && alarm_listen_next_us_ < now_us + kSpacingUs)
+                alarm_listen_next_us_ = now_us + kSpacingUs;
+        }
+    }
+    const uint32_t open_press = alarm_listen_open_press_.load();
+    if (open_press != 0 && (now_us >= alarm_listen_close_us_ || !ringing ||
+                            provisions_physical_press_.id() != open_press)) {
+        // Only the window closes here. The press stays tagged as an alarm stop
+        // until the ring falls silent: the capture is uploaded after the window
+        // has gone, and an untagged capture is refused while a timer rings.
+        alarm_listen_open_press_.store(0);
+        alarm_listen_close_us_ = 0;
+        if (ringing) {
+            // Hold the output: the capture is still on its way to be heard.
+            alarm_output_held_ = true;
+            alarm_hold_since_us_ = now_us;
+            alarm_hold_until_us_ = now_us + kHoldMaxUs;
+        } else {
+            display->PauseTimerAlarmOutput(false);
+        }
+        if (manual_listening_requested_.load() && provisions_physical_press_.id() == open_press)
+            StopListening();
+        return;
+    }
+    if (!ringing) {
+        alarm_listen_attempts_ = 0;
+        alarm_listen_next_us_ = 0;
+        alarm_listen_blocked_logged_ = false;
+        // alarm_listen_press_ deliberately stays set: the window's capture is
+        // still on its way up after a tap or button dismissal, and untagged it
+        // becomes an ordinary question the gateway answers with "I didn't
+        // catch that". The next window or a fresh talk press replaces it.
+        return;
+    }
+    if (alarm_listen_attempts_ == 0 && alarm_listen_next_us_ == 0) {
+        alarm_listen_next_us_ = now_us + kAnnouncementGraceUs;
+        return;
+    }
+    if (open_press != 0 || alarm_output_held_ || alarm_listen_attempts_ >= kMaxWindows)
+        return;
+    if (alarm_listen_next_us_ != 0 && now_us < alarm_listen_next_us_)
+        return;
+    // Never open a window over the spoken timer name or a chime beat:
+    // PauseTimerAlarmOutput(true) cancels the clip and StartListening clears
+    // the output queue, so the ring would click and fall silent. The chime is
+    // 0.9 s of every 2 s beat; the next pass finds the speaker idle.
+    if (!audio_service_.IsPlaybackIdle())
+        return;
+    const auto protocol = GetProtocol();
+    const bool connected = protocol && protocol->IsAudioChannelOpened();
+    const bool clocked = has_server_time_.load();
+    if (!ready || !connected || !clocked || manual_listening_requested_.load()) {
+        // Say once per ring why no window opened; a silent no-op is impossible
+        // to diagnose from the bench.
+        if (!alarm_listen_blocked_logged_) {
+            alarm_listen_blocked_logged_ = true;
+            ESP_LOGI(TAG,
+                     "alarm listening held off state=%d ready=%d connected=%d clock=%d "
+                     "manual=%d pending=%d busy=%d saving=%d input_idle=%d",
+                     static_cast<int>(GetDeviceState()), ready, connected, clocked,
+                     manual_listening_requested_.load(), provisions_response_pending_.load(),
+                     provisions_network_busy_.load(), provisions_recording_saving_.load(),
+                     audio_service_.IsLocalInputIdle());
+        }
+        return;
+    }
+    display->PauseTimerAlarmOutput(true);
+    StartListening();
+    const uint32_t press = provisions_physical_press_.id();
+    if (press == 0 || !manual_listening_requested_.load()) {
+        display->PauseTimerAlarmOutput(false);
+        return;
+    }
+    alarm_listen_press_.store(press);
+    alarm_listen_open_press_.store(press);
+    alarm_listen_close_us_ = now_us + kWindowUs;
+    alarm_listen_next_us_ = now_us + kWindowUs + kSpacingUs;
+    ++alarm_listen_attempts_;
+    ESP_LOGI(TAG, "alarm listening window %d/%d press=%u", alarm_listen_attempts_, kMaxWindows,
+             static_cast<unsigned>(press));
+}
+
+void Application::AbortAlarmListening() {
+    // The chef already acked with blue. Close the automatic window so the
+    // next clip is not kitchen noise spoken back as "I didn't catch that".
+    constexpr int kMaxWindows = 6;
+    alarm_listen_attempts_ = kMaxWindows;
+    alarm_listen_next_us_ = 0;
+    alarm_listen_close_us_ = 0;
+    alarm_listen_open_press_.store(0);
+    if (manual_listening_requested_.load())
+        StopListening();
+}
+
+void Application::NoteTalkPressDown(int64_t now_us) {
+    if (auto recorder = std::atomic_load(&provisions_recorder_))
+        recorder->NotePhysicalPress(now_us);
+}
+
+void Application::DismissDueTimers() {
+    // The takeover has already cleared locally; this only reports the gesture.
+    // Without negotiated ring timers and a current session it does nothing.
+    const auto protocol = GetProtocol();
+    const bool negotiated =
+        protocol && static_cast<WebsocketProtocol*>(protocol.get())->TimersNegotiated();
+    const auto session = protocol ? protocol->session_id() : std::string{};
+    timeval now{};
+    if (has_server_time_.load())
+        gettimeofday(&now, nullptr);
+    const int64_t trusted_now_ms = static_cast<int64_t>(now.tv_sec) * 1000 + now.tv_usec / 1000;
+    const size_t count = timer_dismissals_.Dismiss(
+        timer_player_.GetSnapshot(), session, negotiated, trusted_now_ms, esp_timer_get_time(),
+        []() {
+            std::array<uint8_t, 16> bytes{};
+            esp_fill_random(bytes.data(), bytes.size());
+            return provisions::timers::Dismissals::FormatUuidV4(bytes);
+        });
+    ESP_LOGI(TAG, "Timer dismiss gesture: %u due timer(s) reported", static_cast<unsigned>(count));
+    if (count > 0)
+        ServiceTimers();
+    // The takeover only covered the face underneath it. Uncovering a status
+    // frozen before the alarm (a lost stop frame, or a fault since cleared)
+    // left the ring on "Please try again" after every dismissal, so the
+    // resting face is recomputed and repainted here instead of revealed.
+    if (GetDeviceState() == kDeviceStateIdle)
+        Board::GetInstance().GetDisplay()->SetStatus(GetProvisionsIdleStatus());
+}
+#else
+void Application::NoteTalkPressDown(int64_t) {}
+void Application::DismissDueTimers() {}
+void Application::AbortAlarmListening() {}
 #endif

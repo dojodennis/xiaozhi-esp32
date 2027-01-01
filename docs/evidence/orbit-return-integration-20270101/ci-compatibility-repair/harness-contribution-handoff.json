@@ -1,0 +1,135 @@
+{
+  "task": "OS-07-RETURN-01",
+  "at_utc": "2027-01-01T08:35:58.797099+00:00",
+  "author": {
+    "agent": "cleanup_review",
+    "identity": "01a13413-48f7-7122-9159-9b639429c201",
+    "role": "Root-delegated test-harness contributor under retained orbit_firmware ownership; not independent reviewer of this patch"
+  },
+  "status": "CONTRIBUTION_FROZEN_READY_FOR_INDEPENDENT_REVIEW_AND_LINUX_CI",
+  "checkout": "/Users/dojo/Developer/orbit-return-firmware-integration-20270101",
+  "base": "af78b11841ec7890e8f4e224166d9a3868ebe8c6",
+  "owned_test_files": [
+    {
+      "path": "scripts/tests/test_orbit_service_review.py",
+      "before_sha256": "4af7ffdece32980e8340256e8dc76d73ba4d2784cc15eaf31849b635cd7a855f",
+      "after_sha256": "c8f30f924c643a87228b4fbe450e275ea4e43ba6035f23d57aa03c6a03666aaf"
+    },
+    {
+      "path": "scripts/tests/test_provisions_activation_and_status.py",
+      "before_sha256": "54fc3961fa1177e376e5937fe9513051138dfed76eabaf352094fce20a80ce38",
+      "after_sha256": "e2ff8a0d7e499f60ea394c4e2f7d2027b1a8542f6e057835f4e865cd31ad81e1"
+    },
+    {
+      "path": "scripts/tests/test_provisions_local_capture_integration_review.py",
+      "before_sha256": "6ba70191677965a1151f8b5a7df82a298543634e9ef50eaed2ff7acefdc7752a",
+      "after_sha256": "1e09d9c883ae43bc5c17c4d23fd12eee9a639eb31a453fcb815ebd574b4fd834"
+    },
+    {
+      "path": "scripts/tests/test_provisions_reconnect_policy.py",
+      "before_sha256": "541810b92cc64022f7afef00cb2e67deed17d6e1a0be00f43c99ea4ffdd40b45",
+      "after_sha256": "67009c58239721fe6947ceb816ed32463abf9bdb5a6fd7e8d498c137ee29ffe9"
+    },
+    {
+      "path": "scripts/tests/test_provisions_voice_outbox_esp_review.py",
+      "before_sha256": "b9cf5bd3b1d2c16f13d0595eeb14e5f8249d05ff92368f4755c757f7d3dbbc18",
+      "after_sha256": "431987bacf7f7c45f60c263509a12463d7a298df6b7699f8046fe19d10984477"
+    },
+    {
+      "path": "scripts/tests/test_provisions_voice_recorder_review.py",
+      "before_sha256": "dd16e9ddc9d80be7b07f6b749ff5d0e3b32233b6225177da3b923c0e0fe340fb",
+      "after_sha256": "22295e66f0d9843a994ebabc8477abed49c45f1149184aa36d534acaa298b8bc"
+    },
+    {
+      "path": "scripts/tests/test_provisions_voice_recording_review.py",
+      "before_sha256": "ec17be2efeb85579632f4d50c370c6b77aa9f35d3fcfd667e066530aad1fe3fc",
+      "after_sha256": "fe85143cb926d7db5942b64f0d7c4a67911f155cfbeb3244f78546eadac999e8"
+    }
+  ],
+  "change_summary": [
+    "Add owning generated-preamble headers cstring/string/initializer_list.",
+    "Separate same-line controls and subsequent statements in handwritten shared ESP adapter/worker/recording fixtures without changing branching.",
+    "Cast known0\u202629999 expected PCM samples to int16_t; retain every comparison and test scenario.",
+    "Nothrow allocation fault shim retains simulated nullptr and delegates successful allocation/constructor-failure deletion to standard new/delete, matching ordinary/sized unique_ptr deletion."
+  ],
+  "preserved": [
+    "Werror, AddressSanitizer and UndefinedBehaviorSanitizer flags",
+    "All tests, authority/retention assertions and production method extraction",
+    "No production/workflow/dependency edit by this contributor; Lite consumer file unchanged"
+  ],
+  "evidence": {
+    "candidate.patch": {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-20261023/firmware/integration-20270101/harness-portability-contribution/candidate.patch",
+      "sha256": "c05f9f1026999435843d7c3ea78b1f2027cc3c7eb1217a9161463700c7c541c7"
+    },
+    "candidate-files.json": {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-20261023/firmware/integration-20270101/harness-portability-contribution/candidate-files.json",
+      "sha256": "e63ae7f2cb688400354cba06ac60fea865611aa3815c88d315d5f60943a07845"
+    },
+    "affected-host-tests-result.json": {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-20261023/firmware/integration-20270101/harness-portability-contribution/affected-host-tests-result.json",
+      "sha256": "0e9f67610836958479c8f58f23127b64e9719ce2a950ffb64cf5f990caddc185"
+    },
+    "affected-host-tests-output.txt": {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-20261023/firmware/integration-20270101/harness-portability-contribution/affected-host-tests-output.txt",
+      "sha256": "afc2df65064f865379f06cbf97627542e238bfacfb1973b245306b6fbbade4e7"
+    },
+    "full-host-tests-result.json": {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-20261023/firmware/integration-20270101/harness-portability-contribution/full-host-tests-result.json",
+      "sha256": "946cb21725b86a0837bf69f1bf1142b6e537efb2d6ba6f90198a4a63d2505f8a"
+    },
+    "full-host-tests.log": {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-20261023/firmware/integration-20270101/harness-portability-contribution/full-host-tests.log",
+      "sha256": "a5107aeb419855edd8215bb80f57661cb13516da29b496063dface4f63cb6684"
+    },
+    "full-host-inputs-before.json": {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-20261023/firmware/integration-20270101/harness-portability-contribution/full-host-inputs-before.json",
+      "sha256": "bd2703b67c636aa9210423cc2e6ff3019f76852fcf0c3c534ae4a9b31b953cab"
+    }
+  },
+  "failed_before": {
+    "head": "af78b11841ec7890e8f4e224166d9a3868ebe8c6",
+    "run": 53112397346,
+    "job": 164469046945,
+    "result": "408 tests,16 failures+5 errors",
+    "full_log_sha256": "f512daa76b3158cddd8635129540bf08be6e4eacd5adb20c6301b67e94e0e653"
+  },
+  "self_checks": {
+    "affected_cases": 42,
+    "affected_seconds": 56.873,
+    "full_cases": 408,
+    "full_test_seconds": 123.496,
+    "full_wrapper_seconds": 123.703,
+    "failures": 0,
+    "skips": 0,
+    "outbound_network_denied": true,
+    "full_input_count": 1750,
+    "full_input_drift": [],
+    "production_owner_fixes_bound": {
+      "main/provisions_timer_snapshot.cc": "4f83aaf618bdf9b523f71b1054906f866d5230f9aeb5bf5f9b6081365c8b3108",
+      "main/provisions_dictation_application.cc": "baaf23cacb17b2acaf7d743e27fe27fa72d048cdca2490370aea280c4c292b52"
+    },
+    "git_diff_check": "PASS"
+  },
+  "independent_review": "orbit_gateway owns independent exact patch/focused validation; reported static clear and45 cases pass. Its final exact receipt is separate and not claimed authored by this contributor.",
+  "remaining_gates": [
+    "Retained firmware owner combined freeze and root/gateway independent exact review",
+    "Actual exact-head LinuxGCC prepare and all applicable SDKCI jobs",
+    "Root source publication/main gate; later deploy/release/sign/device/install/physical authority remains separate"
+  ],
+  "operations": {
+    "implementation_paths_edited": [
+      "scripts/tests/test_orbit_service_review.py",
+      "scripts/tests/test_provisions_activation_and_status.py",
+      "scripts/tests/test_provisions_local_capture_integration_review.py",
+      "scripts/tests/test_provisions_reconnect_policy.py",
+      "scripts/tests/test_provisions_voice_outbox_esp_review.py",
+      "scripts/tests/test_provisions_voice_recorder_review.py",
+      "scripts/tests/test_provisions_voice_recording_review.py"
+    ],
+    "production_workflow_dependencies_edited": false,
+    "service_provider_device_calls": false,
+    "esp_build": false,
+    "push_commit_merge": false
+  }
+}

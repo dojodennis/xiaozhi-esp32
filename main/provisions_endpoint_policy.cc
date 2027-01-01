@@ -47,7 +47,16 @@ constexpr std::string_view kSelectedHardwareIdentity = "provisions-kitchen-helpe
 #elif defined(CONFIG_BOARD_TYPE_M5STACK_PROVISIONS_CORE_S3_LITE)
 constexpr std::string_view kSelectedHardwareIdentity = "provisions-kitchen-helper-core-s3-lite";
 #elif defined(CONFIG_BOARD_TYPE_M5STACK_PROVISIONS_STOPWATCH)
+#if CONFIG_PROVISIONS_SCHEDULE_BENCH_DEMO
+// Distinct local-only identity; the board never starts its network in this build.
+constexpr std::string_view kSelectedHardwareIdentity =
+    "provisions-kitchen-helper-stopwatch-schedule-demo";
+#elif CONFIG_PROVISIONS_SCHEDULE_HARDWARE_BENCH
+constexpr std::string_view kSelectedHardwareIdentity =
+    "provisions-kitchen-helper-stopwatch-schedule-bench";
+#else
 constexpr std::string_view kSelectedHardwareIdentity = "provisions-kitchen-helper-stopwatch";
+#endif
 #endif
 
 #if (defined(CONFIG_BOARD_TYPE_M5STACK_PROVISIONS_CORE_S3) || \
@@ -316,6 +325,7 @@ namespace ProvisionsEndpointPolicy {
 const char* BootstrapUrl() { return CONFIG_OTA_URL; }
 
 const char* WebsocketUrl() { return CONFIG_PROVISIONS_PREVIEW_WEBSOCKET_URL; }
+std::string ServiceWebsocketUrl() { return std::string(WebsocketUrl()) + "/service"; }
 
 const char* OtaManifestUrl() { return kExpectedOtaManifestUrl.data(); }
 
@@ -326,7 +336,8 @@ bool IsAllowedBootstrapUrl(const std::string& url) {
 }
 
 bool IsAllowedWebsocketUrl(const std::string& url) {
-    return IsExactEndpoint(url, "wss", "/kitchen-helper/preview/v1/device");
+    return IsExactEndpoint(url, "wss", "/kitchen-helper/preview/v1/device") ||
+           IsExactEndpoint(url, "wss", "/kitchen-helper/preview/v1/device/service");
 }
 
 bool IsAllowedOtaManifestUrl(const std::string& url) {

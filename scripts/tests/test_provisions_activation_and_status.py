@@ -8,6 +8,7 @@ class ActivationAndStatus(unittest.TestCase):
         program = r'''
 #include <cassert>
 #include <cstdint>
+#include <initializer_list>
 #include <mutex>
 #define ESP_LOGI(...) ((void)0)
 #define ESP_LOGE(...) ((void)0)
@@ -90,7 +91,11 @@ int64_t clock_us=45000000;int restarted=0;
 int64_t esp_timer_get_time(){return clock_us;}
 int esp_timer_stop(void*){return 0;}
 int esp_timer_start_once(void*,int64_t){++restarted;return 0;}
-struct Display{bool saving=true;void SetPowerSaveMode(bool value){saving=value;}};
+struct Display{
+ bool saving=true;bool alarm_paused=false;
+ void SetPowerSaveMode(bool value){saving=value;}
+ void PauseTimerAlarmOutput(bool value){alarm_paused=value;}
+};
 struct Backlight{int restores=0;void RestoreBrightness(){++restores;}};
 struct WifiBoard{void SetPowerSaveLevel(PowerSaveLevel){}};
 struct Board:WifiBoard{
@@ -103,11 +108,15 @@ struct Board:WifiBoard{
 };
 struct AudioService{void EnableVoiceProcessing(bool){}void EnableWakeWordDetection(bool){}};
 struct Application{
+    bool wifi_setup=false;bool IsOrbitWifiSetup()const{return wifi_setup;}
+ bool service=false;bool IsOrbitService()const{return service;}int aborts=0;
  static Application& GetInstance(){static Application a;return a;}
  std::atomic<bool> manual_listening_requested_{true};int listening_mode_=0;AudioService audio_service_;
+ bool provisions_timer_ringing_=false,alarm_output_held_=false;
+ int64_t alarm_hold_since_us_=0,alarm_hold_until_us_=0;
  std::vector<std::function<void()>> scheduled;bool begin_allowed=false;
  void Schedule(std::function<void()> fn){scheduled.push_back(fn);}
- void AbortSpeaking(int){}bool BeginLocalRecordingOnMain(){return begin_allowed;}
+ void AbortSpeaking(int){++aborts;}bool BeginLocalRecordingOnMain(){return begin_allowed;}
  int GetDeviceState(){return 0;}void StopNotification(){}void SetDeviceState(int){}
  void HandleStartListeningEvent();
  void Drain(){auto work=std::move(scheduled);scheduled.clear();for(auto& fn:work)fn();}
@@ -123,6 +132,9 @@ int main(){
   assert(board.display_idle_deadline_us_==clock_us+45000000);
  }
  assert(board.light.restores==4&&restarted==4);
+ assert(app.aborts==4);
+ app.service=true;app.HandleStartListeningEvent();app.Drain();
+ assert(app.aborts==4); // Service has no Chef abort protocol or output turn.
 }
 '''
         reset = method("main/boards/m5stack/stopwatch/m5stack_stopwatch.cc", "void ResetDisplayIdleTimer()")

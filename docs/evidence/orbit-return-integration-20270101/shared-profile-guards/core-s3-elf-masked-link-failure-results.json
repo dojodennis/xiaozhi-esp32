@@ -1,0 +1,20 @@
+{
+  "task_id": "OS-07-RETURN-01",
+  "source_base": "abc9ce968c0ff3485c2d9d1ed89012ad915ad09e plusaudiooverlay",
+  "validation_checkout": "/Users/dojo/Developer/orbit-return-core-s3-compile-20270101",
+  "results": [
+    {
+      "variant": "provisions-kitchen-helper-core-s3-lite",
+      "started_at_utc": "2027-01-01T09:18:49.481033+00:00",
+      "profile_sha256": "e7280aabe60568409e25759209a3b86432d1f70c93904bacb5f48dbfacdc9037",
+      "audio_source_sha256": "1c7cfbb38cce58f6aad883b01320e2401efb15bd0ce51b97bdd69cc109903829",
+      "scope": "ELF-only compile; no build.py package/build bin target/sign/install",
+      "generated_config_sha256": "59b2daa4eb2d8d112d7d105e23bee9cf72fcf0939701e5ae2014957ef1ac7fb5",
+      "public_lock_sha256": "1edbf9973b58a2a5da30edce1615fbd03897128542cd8ded64d2e986f97d050d",
+      "exit_code": 1,
+      "seconds": 155.068
+    }
+  ],
+  "originalRing_config_build_untouched": true,
+  "no_release_artifact": true
+}

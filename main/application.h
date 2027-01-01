@@ -29,6 +29,9 @@
 #include "provisions_tts_turn.h"
 #endif
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
+#include "provisions_service_review.h"
+#include "provisions_timer_dial_link.h"
+#include "provisions_timer_dismissal.h"
 #include "provisions_timer_player.h"
 #include "provisions_voice_recorder.h"
 #endif
@@ -103,6 +106,14 @@ public:
     void Alert(const char* status, const char* message, const char* emotion = "",
                const std::string_view& sound = "");
     void DismissAlert();
+    // Blue dismissal of the timer takeover: reports each due ring timer to the
+    // gateway (timers_v1 only). Main task. No-op without local capture.
+    void DismissDueTimers();
+    // Blue ack while an automatic alarm-listen window is open: close it
+    // instead of uploading kitchen noise as a talk turn.
+    void AbortAlarmListening();
+    // Physical Talk press-down (ESP_TIMER_TASK) for capture diagnostics only.
+    void NoteTalkPressDown(int64_t now_us);
 
     void AbortSpeaking(AbortReason reason);
 
@@ -121,6 +132,32 @@ public:
     void ToggleDictationScreen();
     void DictationButton();
     bool IsDictationScreen() const { return dictation_screen_.load(); }
+    // Blue: open or return to the menu, or advance the highlighted item.
+    // Yellow on a menu item confirms. Alarm silence still wins on blue.
+    void HandleOrbitMenuBlue();
+    bool ConfirmOrbitMenu();
+    bool IsOrbitShoppingFace() const;
+    bool IsOrbitNotesFace() const;
+    bool IsOrbitStockFace() const;
+    bool IsOrbitMenuFace() const;
+    void ShowOrbitModeChoice(std::function<bool()> still_allowed = {});
+    bool IsOrbitModeChoice() const;
+    bool IsOrbitService() const { return orbit_service_mode_.load(); }
+    void OrbitServiceTap();
+    void OrbitServicePairing();
+    void StopOrbitServiceCapture();
+    void OrbitServiceFrame(const std::string& state, const std::string& detail = "");
+    void OrbitServiceReviewFrame(const cJSON* root, const std::string& session);
+    void OrbitServiceNavigate(bool forward, bool text_page = false);
+    bool IsOrbitWifiSetup() const { return orbit_wifi_setup_.load(); }
+    void StartOrbitWifiSetup(std::function<bool()> still_allowed);
+    void CancelOrbitWifiSetup();
+    // Finger swipe on the shopping face: down pages toward older items, up
+    // toward newer. Snaps back to live on the newest page, a new add, or idle.
+    void HandleShoppingSwipe(bool down);
+    // Sideways thumb swipe cycles List, Timers, Notes and Stock in either
+    // direction, using the same destinations as the menu.
+    void HandleOrbitFaceSwipe(bool right);
 #endif
 
     /**
@@ -194,6 +231,24 @@ private:
 #if CONFIG_PROVISIONS_GATEWAY_REQUIRED
     ProvisionsReplyTurn provisions_physical_press_;
     std::atomic<uint32_t> provisions_capture_press_{0};
+    // Hands-free stop: while a timer rings, the ring opens its own short
+    // listening window so a chef with full hands can say "stop". The capture is
+    // command-only (see VoiceCaptureStart's alarm_stop flag) and is never
+    // deferred: if it cannot go now, it is not worth sending later.
+    // The press an alarm window opened. It stays set until the ring falls
+    // silent, because the capture is uploaded after the window has closed.
+    std::atomic<uint32_t> alarm_listen_press_{0};
+    std::atomic<uint32_t> alarm_listen_open_press_{0};
+    int64_t alarm_listen_close_us_ = 0;
+    int64_t alarm_listen_next_us_ = 0;
+    int alarm_listen_attempts_ = 0;
+    bool alarm_listen_blocked_logged_ = false;
+    // The motor stays quiet after a window closes until the stop is settled.
+    bool provisions_timer_ringing_ = false;
+    bool alarm_output_held_ = false;
+    int64_t alarm_hold_since_us_ = 0;
+    int64_t alarm_hold_until_us_ = 0;
+    void ServiceAlarmListening(bool ringing, bool ready, int64_t now_us);
     bool ProvisionsReplyInterrupted() const {
         return !provisions_physical_press_.IsCurrent(provisions_capture_press_.load());
     }
@@ -232,12 +287,16 @@ private:
     void HandleLiteGatewayFrame(const cJSON* root, const char* type);
     void RenderLiteFace(provisions::lite::Face face, const std::string& text);
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
-    void AcknowledgeLiteUpload(const std::shared_ptr<const provisions::VoiceReplay>& replay);
+    // Orbit Lite sends no capture_receipt: mark the exact uploaded capture
+    // "uploaded, awaiting server receipt". The journal slot is kept.
+    void MarkLiteUploaded(const std::shared_ptr<const provisions::VoiceReplay>& replay);
 #endif
 #endif
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
     provisions::timers::NvsStore timer_store_;
     provisions::timers::Player timer_player_{timer_store_};
+    provisions::timers::DialLink timer_dial_link_;  // Main task only.
+    provisions::timers::Dismissals timer_dismissals_;  // Acks arrive on the network task.
     void InitializeTimers();
     void ServiceTimers();
     void HandleTimerOutputEnded();
@@ -267,9 +326,58 @@ private:
     std::string dictation_sent_control_;
     int64_t dictation_last_send_us_ = 0;
     int64_t dictation_next_receipt_us_ = 0;
+    std::string dictation_heard_;
+    std::string dictation_heard_incoming_;
+    bool dictation_heard_ok_ = true;
+    bool dictation_heard_incoming_ok_ = true;
+    bool dictation_review_pending_ = false;
+    int64_t dictation_review_since_us_ = 0;
+    int64_t dictation_heard_at_us_ = 0;
+    std::atomic<bool> dictation_readback_{false};
+    bool dictation_heard_voice_done_ = false;
     void CloseDictationInputOnMain();
     void HandleDictationControlOnMain();
     void ServiceDictation();
+    void TickOrbitService();
+    bool CanSelectOrbitMode();
+    void SelectOrbitService();
+    void PaintOrbitService();
+    std::atomic<bool> orbit_service_mode_{false};
+    std::atomic<bool> orbit_service_recording_{false};
+    bool orbit_service_ready_ = false;
+    bool orbit_service_connected_once_ = false;
+    int64_t orbit_service_connect_started_us_ = -1;
+    bool orbit_service_recovery_ = false;
+    std::string orbit_service_table_;
+    std::string orbit_service_code_;
+    std::string orbit_service_status_ = "Connect to approve Service";
+    provisions::service::Review orbit_service_review_;
+    provisions::VoiceId orbit_service_review_dismissed_{};
+    uint32_t orbit_service_text_page_ = 0;
+    uint32_t orbit_service_target_page_ = 0;
+    int64_t orbit_service_review_send_us_ = 0;
+    int64_t orbit_service_review_received_us_ = 0;
+    bool orbit_mode_switch_pending_ = false;
+    std::string orbit_mode_switch_session_;
+    enum class OrbitView : uint8_t { Home, Menu, Shopping, Notes, Stock, Service, ModeChoice };
+    std::atomic<OrbitView> orbit_view_{OrbitView::Home};
+    uint8_t orbit_menu_index_ = 0;
+    bool orbit_mode_choice_service_ = false;
+    std::atomic<bool> orbit_wifi_setup_{false};
+    std::string shopping_list_face_;
+    std::vector<std::string> shopping_list_items_;
+    std::vector<std::string> notes_items_;
+    void HandleOrbitMenuBlueOnMain();
+    void ConfirmOrbitMenuOnMain();
+    void LeaveDictationScreenOnMain();
+    void OpenOrbitShoppingOnMain();
+    void OpenOrbitTimersOnMain();
+    void OpenOrbitNotesOnMain();
+    void OpenOrbitStockOnMain();
+    void RememberShoppingListFace(const std::string& text);
+    void RememberShoppingListSpeech(const std::string& spoken);
+    void RememberNotesFace(const std::string& text);
+    void PaintOrbitView();
 #endif
     int clock_ticks_ = 0;
     TaskHandle_t activation_task_handle_ = nullptr;

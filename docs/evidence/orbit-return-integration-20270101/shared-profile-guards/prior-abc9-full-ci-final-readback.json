@@ -1,0 +1,159 @@
+{
+  "task": "OS-07-RETURN-01",
+  "at_utc": "2027-01-01T09:37:06.287167+00:00",
+  "observer": {
+    "agent": "cleanup_review",
+    "historical_identity": "01a13413-48f7-7122-9159-9b639429c201",
+    "role": "Retained contributor / factual CI readback. Authored seven harness changes; this is not independent source review."
+  },
+  "disposition": "ACTUAL_FULL_CI_COMPLETE_FAILED_HOLD",
+  "run": {
+    "id": 53114411541,
+    "html_url": "https://github.com/dojodennis/xiaozhi-esp32/actions/runs/53114411541",
+    "head_sha": "abc9ce968c0ff3485c2d9d1ed89012ad915ad09e",
+    "event": "workflow_dispatch",
+    "run_attempt": 1,
+    "status": "completed",
+    "conclusion": "failure",
+    "run_started_at": "2027-01-01T08:40:16Z",
+    "updated_at": "2027-01-01T09:35:46Z"
+  },
+  "exact_head_all181_verified": true,
+  "final_counts": {
+    "jobs": 181,
+    "success": 178,
+    "failure": 3,
+    "skipped": 0,
+    "nonterminal": 0
+  },
+  "groups": {
+    "prepare": {
+      "success": 1,
+      "tests": 408,
+      "seconds": 141.131
+    },
+    "default_idf602_builds": {
+      "jobs": 178,
+      "success": 175,
+      "failure": 3
+    },
+    "idf61_builds": {
+      "jobs": 2,
+      "success": 2,
+      "failure": 0
+    }
+  },
+  "failed_jobs": [
+    {
+      "id": 164476638608,
+      "name": "Build m5stack-provisions-kitchen-helper-core-s3-lite",
+      "head_sha": "abc9ce968c0ff3485c2d9d1ed89012ad915ad09e",
+      "conclusion": "failure",
+      "log_path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-20261023/firmware/integration-20270101/firmware-matrix-job164476638608-20270101.log",
+      "log_sha256": "4532dcb6d4ac737820921b55b5093759216b8037d02678dab067bf0c72b35a89",
+      "compiler_errors": [
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/audio/audio_service.cc:565:44: error: 'local_feedback_active_' was not declared in this scope"
+      ]
+    },
+    {
+      "id": 164476638652,
+      "name": "Build m5stack-provisions-kitchen-helper-core-s3",
+      "head_sha": "abc9ce968c0ff3485c2d9d1ed89012ad915ad09e",
+      "conclusion": "failure",
+      "log_path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-20261023/firmware/integration-20270101/firmware-matrix-job164476638652-20270101.log",
+      "log_sha256": "42f21fb13031b7120f919362366b0c9b9d0c9a8674d7766d431a762a3133517f",
+      "compiler_errors": [
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/audio/audio_service.cc:565:44: error: 'local_feedback_active_' was not declared in this scope"
+      ]
+    },
+    {
+      "id": 164476638710,
+      "name": "Build m5stack-stopwatch",
+      "head_sha": "abc9ce968c0ff3485c2d9d1ed89012ad915ad09e",
+      "conclusion": "failure",
+      "log_path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-20261023/firmware/integration-20270101/firmware-matrix-job164476638710-20270101.log",
+      "log_sha256": "000dc30f856d94ee0847b8b8fb18b2c946f7612efd0a5204b02149a67ad4b282",
+      "compiler_errors": [
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3260:5: error: 'ProvisionsStopWatch' does not name a type",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3271:44: error: 'ProvisionsStopWatch' has not been declared",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3545:31: error: 'class M5StackStopwatchBoard' has no member named 'chord_'",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3565:34: error: 'class M5StackStopwatchBoard' has no member named 'chord_'",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3617:17: error: 'display_dimmed_' was not declared in this scope",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3621:23: error: 'class RoundLcdDisplay' has no member named 'SetOrbitLocked'",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3631:13: error: 'ResetDisplayIdleTimer' was not declared in this scope",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3639:9: error: 'ProvisionsStopWatch' has not been declared",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3642:13: error: 'edge' was not declared in this scope",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3642:20: error: 'chord_' was not declared in this scope",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3645:13: error: 'edge' was not declared in this scope",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3645:21: error: 'ProvisionsStopWatch' has not been declared",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3649:13: error: 'edge' was not declared in this scope",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3649:21: error: 'ProvisionsStopWatch' has not been declared",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3651:66: error: 'class RoundLcdDisplay' has no member named 'KeepTimerFaceAwake'",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3654:52: error: 'ProvisionsStopWatch' has not been declared",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3661:17: error: 'chord_' was not declared in this scope",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3677:23: error: 'chord_' was not declared in this scope",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3688:16: error: 'chord_' was not declared in this scope",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3700:9: error: 'ProvisionsStopWatch' has not been declared",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3703:13: error: 'edge' was not declared in this scope",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3703:20: error: 'chord_' was not declared in this scope",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3705:13: error: 'edge' was not declared in this scope",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3705:21: error: 'ProvisionsStopWatch' has not been declared",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3717:13: error: 'chord_' was not declared in this scope",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3737:16: error: 'chord_' was not declared in this scope",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3753:13: error: 'chord_' was not declared in this scope",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3760:13: error: 'chord_' was not declared in this scope",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:4343:45: error: 'class RoundLcdDisplay' has no member named 'ShowTimerFace'",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:4351:52: error: 'class RoundLcdDisplay' has no member named 'TimerFaceShowing'",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:4360:45: error: 'class RoundLcdDisplay' has no member named 'ShowShoppingFocus'",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:4368:45: error: 'class RoundLcdDisplay' has no member named 'ShowOrbitMenu'",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:4375:56: error: 'class RoundLcdDisplay' has no member named 'ShowOrbitService'",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:4382:49: error: 'class RoundLcdDisplay' has no member named 'ShowOrbitWifiSetup'",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:4387:49: error: 'class RoundLcdDisplay' has no member named 'ShowOrbitWifiSetup'",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:4392:49: error: 'class RoundLcdDisplay' has no member named 'HideOrbitWifiSetup'",
+        "/__w/xiaozhi-esp32/xiaozhi-esp32/main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:4400:45: error: 'class RoundLcdDisplay' has no member named 'DismissSpokenFace'"
+      ]
+    }
+  ],
+  "distinct_failure_groups": [
+    {
+      "group": "Missing local_feedback_active_",
+      "jobs": [
+        164476638608,
+        164476638652
+      ],
+      "location": "main/audio/audio_service.cc:565",
+      "owner": "Retained orbit_firmware, root already notified"
+    },
+    {
+      "group": "Plain stopwatch missing declarations/UI APIs",
+      "jobs": [
+        164476638710
+      ],
+      "location": "main/boards/m5stack/stopwatch/m5stack_stopwatch.cc:3260 and subsequent references",
+      "evidence": "ProvisionsStopWatch, chord_, display_dimmed_, SetOrbitLocked/KeepTimerFaceAwake/ShowTimerFace/TimerFaceShowing unavailable in this actual variant; no source root cause inferred."
+    }
+  ],
+  "additional_distinct_failures_after_reported_groups": [],
+  "evidence": {
+    "final_jobs_snapshot": {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-20261023/firmware/integration-20270101/firmware-matrix-abc9ce96-final-jobs-20270101.json",
+      "sha256": "6086ba0dc6924430e70b506c06fd86557f81c04573f621c14f5e80cf8d2e04e6"
+    },
+    "failure_log_index": {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-20261023/firmware/integration-20270101/firmware-matrix-abc9ce96-distinct-failure-readback-20270101.json",
+      "sha256": "2e8a4865fd271a90c21bbc10b4742bc0d5bc7c8747f299f95559ce854fb8d8ae"
+    },
+    "linux_prepare_readback": {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-20261023/firmware/integration-20270101/firmware-linux-prepare-abc9ce96-readback-20270101.json",
+      "sha256": "6b112b1edd077b0c9bdd416208e472f2be63f57865f23df3f1d781105d549344"
+    }
+  },
+  "monitoring": "Both complete job pages inspected on requested2\u20133-minute cadence; first additional distinct StopWatch failure reported immediately. Final full181 terminal snapshot and exact run conclusion independently read via GitHub GET. No controls changed.",
+  "limits": [
+    "This old abc9 run failed. Local/native/source GO and prepare408 success do not waive the three failed build jobs.",
+    "No source/plan/PR edit, dispatch/cancel/retry, deployment/runtime/provider/device action.",
+    "Owner repair, independent exact repair review, new exact-head applicableCI and root main integration remain separate gates.",
+    "All release/signing/install/physical gates remain outside this factual readback."
+  ],
+  "next_owner_action": "Root retains full firmware CI/main hold; retained firmware owner fixes the two reported compile groups under existing assignment. Preserve this failed run and verify the repaired exact candidate through applicable CI."
+}

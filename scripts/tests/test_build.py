@@ -1567,8 +1567,9 @@ class ExternalSigningNoticeTests(unittest.TestCase):
         with (
             mock.patch.object(build, "_prepare_target"),
             mock.patch.object(build, "_configure_build"),
+            mock.patch.object(build, "_validate_configured_symbols") as validate_symbols,
             mock.patch.object(build, "_run_idf"),
-            mock.patch.object(build, "merge_bin"),
+            mock.patch.object(build, "merge_bin", side_effect=lambda *_: print("mock packaging complete")),
             contextlib.redirect_stdout(output),
         ):
             build.build_board(
@@ -1580,6 +1581,12 @@ class ExternalSigningNoticeTests(unittest.TestCase):
                 idf_version=(6, 0, 2),
             )
         self.assertIn("[NOTICE] build/xiaozhi.bin is UNSIGNED", output.getvalue())
+        self.assertLess(output.getvalue().index("mock packaging complete"),
+                        output.getvalue().index("[NOTICE] build/xiaozhi.bin is UNSIGNED"))
+        validate_symbols.assert_has_calls([
+            mock.call(["CONFIG_LANGUAGE_EN_US"], "--language"),
+            mock.call(["CONFIG_WAKE_WORD_DISABLED"], "--wake-word"),
+        ])
 
 
 if __name__ == "__main__":

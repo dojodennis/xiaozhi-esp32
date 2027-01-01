@@ -1,0 +1,42 @@
+{
+  "complete-repair.patch.gz": {
+    "raw_sha256": "b0d41b9a3d2f40fdfeb1130cf51a419b46714e6817f5a03e3f12d8ef7c9d483f",
+    "raw_bytes": 15428
+  },
+  "audio-native-before.log.gz": {
+    "raw_sha256": "2f60031546cd5e0466b5c61371aaaa8d6babbf36e214e4b92cbed1d14579c500",
+    "raw_bytes": 3919
+  },
+  "audio-native-after.log.gz": {
+    "raw_sha256": "26ec39d769558a4485f7a01c655d08b93452311e124e4b9a9e90fbad26133099",
+    "raw_bytes": 9053
+  },
+  "stopwatch-native-before.log.gz": {
+    "raw_sha256": "ddd3236e97cd671d53c1365e0be666b43c4a87ca601a384bac2f308c031638a5",
+    "raw_bytes": 6989
+  },
+  "stopwatch-native-after.log.gz": {
+    "raw_sha256": "7a7a7fdc259d7df486a743f52e19b7b31d0342e332813c4d9dabea6bffa422c5",
+    "raw_bytes": 5227
+  },
+  "combined-full-host.log.gz": {
+    "raw_sha256": "8509bf27bf99d2cbfa89d72907ac8279bc7b912ab60e82ecd7b424b2bc9502cc",
+    "raw_bytes": 96104
+  },
+  "core-s3-elf-masked-link-failure.log.gz": {
+    "raw_sha256": "8732dd42f25c04c439a2e7001e439ab9667a8492ac35b7f7cf6a7df0705c26d5",
+    "raw_bytes": 429386
+  },
+  "core-s3-elf-after-link.log.gz": {
+    "raw_sha256": "9e33e8606d486d160bc16665c88cfbc85c6ef2a7bef7b46dae5487c22ada4d86",
+    "raw_bytes": 477897
+  },
+  "stopwatch-elf.log.gz": {
+    "raw_sha256": "038faddec43b3d78ba7b23d3b010b53af9a0a72a8e538a010c826f070250e4b9",
+    "raw_bytes": 807461
+  },
+  "public-compile-dependencies.lock.gz": {
+    "raw_sha256": "1edbf9973b58a2a5da30edce1615fbd03897128542cd8ded64d2e986f97d050d",
+    "raw_bytes": 33995
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "task": "OS-07-RETURN-01",
+  "author": "cleanup_review delegated harness contributor, not independent review",
+  "started_at_utc": "2027-01-01T08:33:00.259082+00:00",
+  "seconds": 123.703,
+  "command": [
+    "/usr/bin/sandbox-exec",
+    "-p",
+    "(version 1) (allow default) (deny network-outbound)",
+    "/Users/dojo/Developer/orbit-return-firmware-ci-python-v2-20270101/bin/python",
+    "-B",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "scripts/tests",
+    "-v"
+  ],
+  "exit_code": 0,
+  "outbound_network_denied": true,
+  "input_count": 1750,
+  "input_drift": [],
+  "inputs_before_sha256": "bd2703b67c636aa9210423cc2e6ff3019f76852fcf0c3c534ae4a9b31b953cab",
+  "log_sha256": "a5107aeb419855edd8215bb80f57661cb13516da29b496063dface4f63cb6684",
+  "production_owner_files": {
+    "main/provisions_timer_snapshot.cc": "4f83aaf618bdf9b523f71b1054906f866d5230f9aeb5bf5f9b6081365c8b3108",
+    "main/provisions_dictation_application.cc": "baaf23cacb17b2acaf7d743e27fe27fa72d048cdca2490370aea280c4c292b52"
+  },
+  "limits": "Local macOS full host replay only; actualLinuxGCC and applicableSDKCI remain root gates."
+}

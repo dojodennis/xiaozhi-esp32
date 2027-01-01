@@ -1,0 +1,11 @@
+{
+  "job_id": 164469047289,
+  "job_url": "https://github.com/dojodennis/xiaozhi-esp32/actions/runs/53112397346/job/164469047289",
+  "downloaded_at_utc": "2027-01-01T08:34:14.181488+00:00",
+  "raw_bytes": 357167,
+  "raw_sha256": "7d6c9342b2611a504a33d7149863370617bf540057e3461cb7502a09156224f1",
+  "gzip": "job-164469047289-coreboard.log.gz",
+  "gzip_sha256": "291626e25ada3e3b5f32e458c706ec06592e1e2ad2910b241d691f5d881b087f",
+  "finding": "Same78/uart-uhci0.3.3uart_uhci.cc204 missing legacyGDMA API under movingIDF6.1SDK; uploadskipped",
+  "source_head": "af78b11841ec7890e8f4e224166d9a3868ebe8c6"
+}

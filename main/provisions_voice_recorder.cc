@@ -1,11 +1,16 @@
+#include "provisions_hardware_facts.h"
 #include "provisions_voice_recorder.h"
 #include <esp_heap_caps.h>
 #include <esp_timer.h>
 #include <mbedtls/platform_util.h>
 #include <nvs.h>
+#ifdef ESP_PLATFORM
+#include <esp_log.h>
+#endif
 #include <psa/crypto.h>
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include "esp_audio_enc.h"
 #include "esp_opus_enc.h"
@@ -13,6 +18,13 @@
 namespace provisions {
 namespace {
 constexpr size_t kContextBytes = 40;
+// Orbit Lite "uploaded, awaiting server receipt" marker: one NVS blob per slot,
+// {journal sequence u64 LE, uploaded unix ms u64 LE}. A stale marker (sequence
+// no longer in the slot) is ignored, so a reused slot can never inherit it.
+constexpr size_t kAwaitingReceiptBytes = 16;
+void AwaitingReceiptKey(size_t slot, char (&key)[16]) {
+    std::snprintf(key, sizeof(key), "lite_up_%u", static_cast<unsigned>(slot));
+}
 constexpr int64_t kRetryDelayUs = 30LL * 1000 * 1000;
 // The packaged ESP Opus encoder reports 104 samples of lookahead at 16 kHz.
 // Budget 20 ms of zero padding after microphone closure so the final samples
@@ -137,6 +149,7 @@ bool VoiceRecorder::ActivateContext(const VoiceContext& context) {
             return false;
         context_ = context;
         has_context_.store(true);
+        lite_active_.store(false);  // A negotiated full-gateway context replaces the lite tag.
         if (!requested_commit_) {
             requested_commit_ = true;
             context_dirty_ = true;
@@ -149,14 +162,57 @@ bool VoiceRecorder::ActivateContext(const VoiceContext& context) {
 bool VoiceRecorder::UpdateContext(const VoiceContext& context) {
     return PrepareContext(context) && ActivateContext(context);
 }
+bool VoiceRecorder::UseLiteContext(const VoiceContext& context) {
+    // Deliberately no PrepareContext/SaveContext: context_ and NVS "context_v1"
+    // keep the last negotiated full-gateway identity so every retained
+    // recording stays replayable once that gateway returns.
+    if (!VoiceRecording::ValidContext(context) || !recording_)
+        return false;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (dictation_replacing_.load())
+            return false;
+        lite_context_ = context;
+        lite_active_.store(true);
+        refresh_requested_ = true;
+    }
+    Wake();
+    return true;
+}
+bool VoiceRecorder::MarkUploadedAwaitingReceipt(const VoiceReplay& replay,
+                                                uint64_t uploaded_unix_ms) {
+    if (replay.capture.IsDictation())
+        return false;  // Dictation is never uploaded on lite; never marked.
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (upload_mark_count_ == upload_marks_.size())
+            return false;
+        upload_marks_[upload_mark_count_++] = {replay.capture, replay.bytes, replay.digest,
+                                               uploaded_unix_ms};
+    }
+    Wake();
+    return true;
+}
 
 bool VoiceRecorder::Begin(uint32_t press, uint64_t captured_unix_ms) {
-    if (!recording_ || !storage_ready_.load() || !has_context_.load())
+    if (!recording_ || !storage_ready_.load() || !HasContext())
         return false;
     std::lock_guard<std::mutex> lock(mutex_);
-    return !dictation_replacing_.load() && recording_->Begin(press, context_, captured_unix_ms);
+    const bool began = !dictation_replacing_.load() && !dictation_discard_pending_.load() &&
+                       recording_->Begin(press, ActiveContextLocked(), captured_unix_ms);
+    if (began) {
+        // Diagnostics only: prefer the physical edge when it is recent.
+        const int64_t now = esp_timer_get_time();
+        const int64_t physical = physical_press_us_.load();
+        timing_press_us_.store(physical > 0 && now - physical < 2000000 ? physical : now);
+        timing_first_chunk_us_.store(0);
+        timing_press_.store(press);
+    }
+    return began;
 }
 bool VoiceRecorder::Append(uint32_t press, const int16_t* pcm, size_t frames, size_t channels) {
+    if (press == timing_press_.load() && timing_first_chunk_us_.load() == 0)
+        timing_first_chunk_us_.store(esp_timer_get_time());
     const bool appended = recording_ && recording_->Append(press, pcm, frames, channels);
     if (appended && recording_->IsCapped(press)) {
         dictation_capped_press_.store(press);
@@ -165,7 +221,8 @@ bool VoiceRecorder::Append(uint32_t press, const int16_t* pcm, size_t frames, si
             dictation_closed_through_ = std::max(dictation_closed_through_, press);
         }
         Wake();
-    }
+    } else if (appended && recording_->HasReleased())
+        Wake();
     return appended;
 }
 void VoiceRecorder::Fail(uint32_t press) {
@@ -185,6 +242,10 @@ void VoiceRecorder::Release(uint32_t press) {
         Wake();
     }
 }
+bool VoiceRecorder::CaptureOpen() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return recording_ && !recording_->IsIdle();
+}
 void VoiceRecorder::RequestReplay() {
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -198,7 +259,7 @@ bool VoiceRecorder::RequestRetry() {
     {
         std::lock_guard<std::mutex> lock(mutex_);
         repair_requested_ = true;
-        repair_conversation_id_ = context_.conversation_id;
+        repair_conversation_id_ = ActiveContextLocked().conversation_id;
     }
     Wake();
     return true;
@@ -313,10 +374,49 @@ void VoiceRecorder::Save(const VoiceRecording::Work& work) {
                                      : dictation_journal_.Seal(capture);
     }
     const bool empty_dictation = work.capture.IsDictation() && work.samples == 0 && manifest;
-    bool ok = empty_dictation ||
-              (manifest && storage_ready_.load() && Encode(work, capture, bytes) &&
-               (capture.IsDictation() || outbox_.NewRequestId(capture.request_id)) &&
-               outbox_.journal()->Save(capture, {frames_, bytes}, saved) == VoiceStoreResult::Ok);
+    VoiceStoreResult stored = VoiceStoreResult::Invalid;
+    const bool encoded =
+        !empty_dictation && manifest && storage_ready_.load() && Encode(work, capture, bytes) &&
+        (capture.IsDictation() || outbox_.NewRequestId(capture.request_id));
+    if (encoded)
+        stored = Store(capture, {frames_, bytes}, saved);
+    const bool ok = empty_dictation || stored == VoiceStoreResult::Ok;
+    // A full journal must not make an authenticated Lite conversation unusable
+    // or erase a retained recording merely to recover. Reuse the already
+    // bounded replay allocation only when no upload owns it. This path is
+    // ordinary speech only, RAM only, and never claims a local durable save.
+    const bool live_only =
+        !capture.IsDictation() && stored == VoiceStoreResult::Full && lite_active_.load() &&
+        replay_.use_count() == 1 && Digest({frames_, bytes}, replay_->digest);
+    if (live_only) {
+        replay_->capture = capture;
+        replay_->slot = VoiceOutbox::kSlots;
+        replay_->bytes = bytes;
+        replay_->press = work.press;
+        replay_->retry_token = {};
+        std::memcpy(replay_->frames, frames_, bytes);
+    }
+    if (!work.capture.IsDictation() || work.samples != 0) {
+        const int64_t first_chunk = timing_first_chunk_us_.load();
+        const int64_t pressed = timing_press_us_.load();
+        const int64_t press_to_chunk_ms =
+            work.press == timing_press_.load() && first_chunk > 0 && pressed > 0
+                ? (first_chunk - pressed) / 1000
+                : -1;
+        if (press_to_chunk_ms >= 0)
+            hardware::NoteMicReadyMs(static_cast<int>(press_to_chunk_ms));
+        const auto line = DescribeCapture(work.press, ok || live_only, work.samples, work.levels,
+                                          bytes, press_to_chunk_ms);
+#ifdef ESP_PLATFORM
+        ESP_LOGI("VoiceRecorder", "%s", line.c_str());
+        if (live_only)
+            ESP_LOGW("VoiceRecorder",
+                     "journal full: streaming one authenticated Lite capture from RAM; retained "
+                     "slots unchanged");
+#else
+        (void)line;
+#endif
+    }
     if (!ok && work.capture.IsDictation()) {
         // Preserve the Processing PCM and its durable ordinal for a later write.
         // A pending Stop counts this reservation even before the raw part syncs.
@@ -336,32 +436,48 @@ void VoiceRecorder::Save(const VoiceRecording::Work& work) {
         retry_after_[saved.slot] = 0;
         attention_[saved.slot] = false;
         offered_[saved.slot] = false;
+        offers_[saved.slot] = 0;
         retry_tokens_[saved.slot] = {};
         retry_used_[saved.slot] = retry_pending_[saved.slot] = false;
+        // A fresh journal sequence in this slot invalidates any older marker.
+        awaiting_receipt_[saved.slot] = false;
+        awaiting_receipt_unix_ms_[saved.slot] = 0;
+        awaiting_receipt_mono_us_[saved.slot] = 0;
     }
     RefreshCount();
     if (work.capture.IsDictation()) {
-        dictation_busy_.store(false);
         dictation_error_.store(false);
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            dictation_ready_press_ = 0;
+            const bool active = dictation_continuous_.load() && recording_->IsRecording(work.press);
+            dictation_busy_.store(active);
+            if (!active)
+                dictation_ready_press_ = 0;
         }
         PublishDictation();
-        if (!empty_dictation)
+        if (!empty_dictation) {
+            // This is the only local dictation success boundary: the sealed
+            // manifest and encoded audio have both survived verified storage.
+            notify_(Result::DictationRecorded, work.press);
             RequestReplay();
+        }
+    } else if (live_only) {
+        notify_(Result::LiveOnly, work.press);
+        replay_ready_(replay_);
     } else
         notify_(ok ? Result::Saved : Result::Failed, work.press);
 }
 void VoiceRecorder::RefreshCount() {
     unsigned count = 0;
     unsigned retry_count = 0;
+    unsigned awaiting = 0;
     bool can_retry = false;
     bool attention = context_write_failed_;
+    bool fault = context_write_failed_;
     VoiceContext context;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        context = context_;
+        context = ActiveContextLocked();
     }
     if (outbox_.journal()) {
         for (size_t slot = 0; slot < VoiceOutbox::kSlots; ++slot) {
@@ -369,8 +485,10 @@ void VoiceRecorder::RefreshCount() {
             const auto result = outbox_.journal()->Read(slot, saved);
             if (result != VoiceStoreResult::Empty)
                 ++count;
+            if (result == VoiceStoreResult::Ok && awaiting_receipt_[slot])
+                ++awaiting;
             if (result != VoiceStoreResult::Ok && result != VoiceStoreResult::Empty)
-                attention = true;
+                attention = fault = true;
             attention = attention || attention_[slot];
             if (result == VoiceStoreResult::Ok &&
                 saved.capture.conversation_id == context.conversation_id) {
@@ -382,17 +500,109 @@ void VoiceRecorder::RefreshCount() {
         }
     }
     pending_count_.store(count);
+    awaiting_receipt_count_.store(awaiting);
     needs_attention_.store(attention);
+    fault_.store(fault);
     can_retry_.store(can_retry);
     retry_pending_count_.store(retry_count);
 }
+bool VoiceRecorder::ServiceDictationDiscard() {
+    if (!dictation_discard_pending_.load())
+        return false;
+    VoiceId id;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        id = dictation_discard_id_;
+    }
+    auto failed = [this]() {
+        dictation_error_.store(true);
+        RefreshCount();
+        PublishDictation();
+        return true;
+    };
+    if (!HasId(id) || !outbox_.journal() || !storage_ready_.load())
+        return failed();
+    const auto& record = dictation_journal_.Get();
+    if (record.id != id && (record.id != VoiceId{} || dictation_journal_.Faulted()))
+        return failed();
+    // A network task may still own an immutable replay. Stop has fenced the
+    // microphone; keep new work blocked until that owner releases the bytes.
+    if (replay_ && replay_->capture.IsDictation() && replay_->capture.dictation_session_id == id &&
+        replay_.use_count() != 1)
+        return true;
+    VoiceId marked;
+    uint8_t slots = 0;
+    const auto intent = dictation_store_.LoadDiscard(marked, slots);
+    if (intent == dictation::Store::LoadResult::Fault ||
+        (intent == dictation::Store::LoadResult::Present && marked != id))
+        return failed();
+    if (intent == dictation::Store::LoadResult::Empty) {
+        if (record.id != id)
+            return failed();
+        for (size_t slot = 0; slot < VoiceOutbox::kSlots; ++slot) {
+            SavedVoiceCapture saved;
+            const auto result = outbox_.journal()->Read(slot, saved);
+            if (result == VoiceStoreResult::Empty)
+                continue;
+            if (result != VoiceStoreResult::Ok)
+                return failed();  // Unknown/corrupt audio is never guessed to belong here.
+            if (saved.capture.IsDictation() && saved.capture.dictation_session_id == id)
+                slots |= 1u << slot;
+        }
+        // Commit identity and slot ownership before any erase. A interrupted
+        // erase cannot lose the evidence needed to finish after a power cut.
+        if (!dictation_store_.SaveDiscard(id, slots))
+            return failed();
+    }
+    for (size_t slot = 0; slot < VoiceOutbox::kSlots; ++slot) {
+        if (!(slots & (1u << slot)))
+            continue;
+        if (outbox_.journal()->RemoveMarkedDiscard(slot, id) != VoiceStoreResult::Ok)
+            return failed();
+        attention_[slot] = offered_[slot] = retry_used_[slot] = retry_pending_[slot] = false;
+        retry_tokens_[slot] = {};
+        presses_[slot] = 0;
+    }
+    if (!recording_->DiscardDictation(id))
+        return true;  // Main-task Release must finish before RAM can be retired.
+    if (dictation_journal_.Get().id == id && !dictation_journal_.Discard(id))
+        return failed();
+    if (!dictation_store_.ClearDiscard())
+        return failed();
+    if (dictation_retry_work_ && dictation_retry_work_->capture.dictation_session_id == id)
+        dictation_retry_work_.reset();
+    if (replay_ && replay_->capture.IsDictation() && replay_->capture.dictation_session_id == id) {
+        mbedtls_platform_zeroize(replay_->frames, VoiceOutbox::kMaxFrameBytes);
+        replay_->capture = {};
+        replay_->bytes = 0;
+    }
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        dictation_command_ = dictation::Action::None;
+        dictation_reply_.reset();
+        dictation_stop_requested_ = false;
+        dictation_requested_press_ = dictation_ready_press_ = 0;
+        dictation_snapshot_ = dictation_journal_.Get();
+        dictation_discard_id_ = {};
+        dictation_discard_pending_.store(false);
+    }
+    dictation_busy_.store(false);
+    dictation_replacing_.store(false);
+    dictation_missing_parts_ = false;
+    dictation_error_.store(false);
+    dictation_input_blocked_.store(true);  // A new Start still needs a server ACK.
+    RefreshCount();
+    PublishDictation();
+    notify_(Result::DictationDiscarded, 0);
+    return true;
+}
 bool VoiceRecorder::PrepareRetry(const VoiceId& conversation_id) {
-    if (!outbox_.journal() || !has_context_.load())
+    if (!outbox_.journal() || !HasContext())
         return false;
     VoiceContext context;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        context = context_;
+        context = ActiveContextLocked();
     }
     if (context.conversation_id != conversation_id)
         return false;
@@ -417,22 +627,25 @@ bool VoiceRecorder::PrepareRetry(const VoiceId& conversation_id) {
     return true;
 }
 void VoiceRecorder::PrepareReplay() {
-    if (!outbox_.journal() || replay_.use_count() != 1 || !has_context_.load())
+    if (!outbox_.journal() || replay_.use_count() != 1 || !HasContext())
         return;
     VoiceContext context;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        context = context_;
+        context = ActiveContextLocked();
     }
     size_t selected = VoiceOutbox::kSlots;
     uint64_t oldest = UINT64_MAX;
     for (size_t slot = 0; slot < VoiceOutbox::kSlots; ++slot) {
-        if ((attention_[slot] && !retry_pending_[slot]) ||
+        // An "uploaded, awaiting receipt" lite capture is kept but not re-offered.
+        if (awaiting_receipt_[slot] || (attention_[slot] && !retry_pending_[slot]) ||
             retry_after_[slot] > esp_timer_get_time())
             continue;
         SavedVoiceCapture saved;
         if (outbox_.journal()->Read(slot, saved) == VoiceStoreResult::Ok &&
             saved.capture.conversation_id == context.conversation_id &&
+            (saved.capture.IsDictation() || retry_pending_[slot] ||
+             offers_[slot] < kMaximumAutomaticOffers) &&
             (selected == VoiceOutbox::kSlots ||
              (retry_pending_[slot] && !retry_pending_[selected]) ||
              (retry_pending_[slot] == retry_pending_[selected] && saved.sequence < oldest))) {
@@ -456,6 +669,13 @@ void VoiceRecorder::PrepareReplay() {
     std::memcpy(replay_->frames, saved.frames.data, saved.frames.size);
     retry_after_[selected] = esp_timer_get_time() + kRetryDelayUs;
     offered_[selected] = true;
+    if (!saved.capture.IsDictation() && !retry_pending_[selected] &&
+        ++offers_[selected] == kMaximumAutomaticOffers) {
+        // Last automatic offer. With no durable receipt the recording stays in
+        // flash (the app's retained list) but the 30 s loop ends here; only an
+        // explicit retry or a reboot offers it again.
+        RefreshCount();
+    }
     replay_ready_(replay_);
 }
 void VoiceRecorder::ApplyReceipt(const VoiceCaptureReceipt& receipt) {
@@ -469,7 +689,26 @@ void VoiceRecorder::ApplyReceipt(const VoiceCaptureReceipt& receipt) {
         std::array<uint8_t, 32> digest{};
         if (!Digest(saved.frames, digest) || digest != receipt.digest)
             return;
-        if (receipt.durable) {
+        if (receipt.consumed) {
+            if (saved.capture.IsDictation())
+                return;
+            if (outbox_.journal()->RemoveAfterReceipt(slot, receipt.capture.request_id,
+                                                      receipt.capture.conversation_id) ==
+                VoiceStoreResult::Ok) {
+                attention_[slot] = false;
+                offered_[slot] = false;
+                retry_tokens_[slot] = {};
+                retry_used_[slot] = retry_pending_[slot] = false;
+                if (awaiting_receipt_[slot]) {
+                    awaiting_receipt_[slot] = false;
+                    awaiting_receipt_unix_ms_[slot] = 0;
+                    awaiting_receipt_mono_us_[slot] = 0;
+                    ForgetAwaitingReceipt(slot);
+                }
+                RefreshCount();
+                notify_(Result::Consumed, presses_[slot]);
+            }
+        } else if (receipt.durable) {
             if (saved.capture.IsDictation() && !dictation_journal_.Terminal(saved.capture)) {
                 dictation_error_.store(true);
                 PublishDictation();
@@ -485,6 +724,12 @@ void VoiceRecorder::ApplyReceipt(const VoiceCaptureReceipt& receipt) {
                 attention_[slot] = false;
                 retry_tokens_[slot] = {};
                 retry_used_[slot] = retry_pending_[slot] = false;
+                if (awaiting_receipt_[slot]) {
+                    awaiting_receipt_[slot] = false;
+                    awaiting_receipt_unix_ms_[slot] = 0;
+                    awaiting_receipt_mono_us_[slot] = 0;
+                    ForgetAwaitingReceipt(slot);
+                }
                 RefreshCount();
                 if (saved.capture.IsDictation())
                     PublishDictation();
@@ -512,6 +757,128 @@ void VoiceRecorder::ApplyReceipt(const VoiceCaptureReceipt& receipt) {
         return;
     }
 }
+bool VoiceRecorder::LoadAwaitingReceipt(size_t slot, uint64_t sequence,
+                                        uint64_t& uploaded_unix_ms) {
+    nvs_handle_t handle = 0;
+    if (nvs_open("orbit_audio", NVS_READONLY, &handle) != ESP_OK)
+        return false;
+    char key[16];
+    AwaitingReceiptKey(slot, key);
+    std::array<uint8_t, kAwaitingReceiptBytes> data{};
+    size_t bytes = data.size();
+    const auto result = nvs_get_blob(handle, key, data.data(), &bytes);
+    nvs_close(handle);
+    if (result != ESP_OK || bytes != data.size())
+        return false;
+    uint64_t stored = 0, ms = 0;
+    for (size_t i = 0; i < 8; ++i) {
+        stored |= static_cast<uint64_t>(data[i]) << (8 * i);
+        ms |= static_cast<uint64_t>(data[8 + i]) << (8 * i);
+    }
+    if (stored == 0 || stored != sequence)
+        return false;
+    uploaded_unix_ms = ms;
+    return true;
+}
+bool VoiceRecorder::SaveAwaitingReceipt(size_t slot, uint64_t sequence, uint64_t uploaded_unix_ms) {
+    std::array<uint8_t, kAwaitingReceiptBytes> data{};
+    for (size_t i = 0; i < 8; ++i) {
+        data[i] = (sequence >> (8 * i)) & 255;
+        data[8 + i] = (uploaded_unix_ms >> (8 * i)) & 255;
+    }
+    nvs_handle_t handle = 0;
+    if (nvs_open("orbit_audio", NVS_READWRITE, &handle) != ESP_OK)
+        return false;
+    char key[16];
+    AwaitingReceiptKey(slot, key);
+    auto result = nvs_set_blob(handle, key, data.data(), data.size());
+    if (result == ESP_OK)
+        result = nvs_commit(handle);
+    nvs_close(handle);
+    return result == ESP_OK;
+}
+void VoiceRecorder::ForgetAwaitingReceipt(size_t slot) {
+    SaveAwaitingReceipt(slot, 0, 0);  // Sequence 0 never matches a journal entry.
+}
+// Worker only. Marks the exact uploaded capture (metadata, size and digest must
+// match) as "uploaded, awaiting server receipt". Nothing is erased here.
+void VoiceRecorder::ApplyUploadMark(const UploadMark& mark) {
+    if (!outbox_.journal())
+        return;
+    for (size_t slot = 0; slot < VoiceOutbox::kSlots; ++slot) {
+        SavedVoiceCapture saved;
+        if (outbox_.journal()->Read(slot, saved) != VoiceStoreResult::Ok ||
+            !SameCapture(saved.capture, mark.capture) || saved.frames.size != mark.bytes)
+            continue;
+        std::array<uint8_t, 32> digest{};
+        if (!Digest(saved.frames, digest) || digest != mark.digest || saved.capture.IsDictation())
+            return;
+        awaiting_receipt_[slot] = true;
+        awaiting_receipt_unix_ms_[slot] = mark.uploaded_unix_ms;
+        // Zero means "unknown" (after a reboot); a mark taken at boot time 0 is not.
+        awaiting_receipt_mono_us_[slot] = std::max<int64_t>(1, esp_timer_get_time());
+        // Best effort: a failed NVS write still suppresses re-offers this boot.
+        SaveAwaitingReceipt(slot, saved.sequence, mark.uploaded_unix_ms);
+        RefreshCount();
+        notify_(Result::Uploaded, presses_[slot]);
+        return;
+    }
+}
+// Worker only; the accepted show-time trade-off (docs/orbit-lite-mode.md). With
+// every slot occupied and a new press to journal, erase exactly one entry: the
+// OLDEST command capture that is "uploaded, awaiting receipt" and has been so
+// for at least kAwaitingReceiptEvictionUs. Never a dictation segment, never an
+// entry that was not uploaded, never one younger than the bound.
+bool VoiceRecorder::EvictForNewCapture(uint64_t now_unix_ms) {
+    if (!outbox_.journal())
+        return false;
+    size_t selected = VoiceOutbox::kSlots;
+    uint64_t oldest = UINT64_MAX;
+    VoiceId request_id{}, conversation_id{};
+    const int64_t now_us = esp_timer_get_time();
+    for (size_t slot = 0; slot < VoiceOutbox::kSlots; ++slot) {
+        if (!awaiting_receipt_[slot])
+            continue;
+        SavedVoiceCapture saved;
+        if (outbox_.journal()->Read(slot, saved) != VoiceStoreResult::Ok ||
+            saved.capture.IsDictation())
+            continue;
+        const uint64_t uploaded_ms = awaiting_receipt_unix_ms_[slot];
+        const int64_t marked_us = awaiting_receipt_mono_us_[slot];
+        const bool aged =
+            (now_unix_ms != 0 && uploaded_ms != 0 &&
+             now_unix_ms >= uploaded_ms + static_cast<uint64_t>(kAwaitingReceiptEvictionUs / 1000)) ||
+            (marked_us != 0 && now_us - marked_us >= kAwaitingReceiptEvictionUs);
+        if (!aged || saved.sequence >= oldest)
+            continue;
+        selected = slot;
+        oldest = saved.sequence;
+        request_id = saved.capture.request_id;
+        conversation_id = saved.capture.conversation_id;
+    }
+    if (selected == VoiceOutbox::kSlots ||
+        outbox_.journal()->RemoveAfterReceipt(selected, request_id, conversation_id) !=
+            VoiceStoreResult::Ok)
+        return false;
+    const uint32_t press = presses_[selected];
+    attention_[selected] = false;
+    offered_[selected] = false;
+    retry_tokens_[selected] = {};
+    retry_used_[selected] = retry_pending_[selected] = false;
+    awaiting_receipt_[selected] = false;
+    awaiting_receipt_unix_ms_[selected] = 0;
+    awaiting_receipt_mono_us_[selected] = 0;
+    ForgetAwaitingReceipt(selected);
+    notify_(Result::Evicted, press);
+    return true;
+}
+VoiceStoreResult VoiceRecorder::Store(const VoiceCapture& capture, VoiceBytes frames,
+                                      SavedVoiceCapture& saved) {
+    auto result = outbox_.journal()->Save(capture, frames, saved);
+    if (result == VoiceStoreResult::Full && EvictForNewCapture(capture.captured_unix_ms))
+        result = outbox_.journal()->Save(capture, frames, saved);
+    return result;
+}
 void VoiceRecorder::Run() {
     VoiceContext cached;
     if (LoadContext(cached)) {
@@ -526,15 +893,33 @@ void VoiceRecorder::Run() {
     }
     storage_ready_.store(outbox_.Initialize(false));
     dictation_error_.store(!dictation_journal_.Initialize());
+    VoiceId discarded;
+    uint8_t discard_slots = 0;
+    const auto discard_intent = dictation_store_.LoadDiscard(discarded, discard_slots);
+    if (discard_intent != dictation::Store::LoadResult::Empty) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        dictation_discard_id_ = discarded;
+        dictation_discard_pending_.store(true);
+        if (discard_intent == dictation::Store::LoadResult::Fault)
+            dictation_error_.store(true);
+    }
     // A reserved ordinal without a committed raw part is an interrupted write,
     // never an empty or successfully synced segment after a restart.
     std::array<bool, dictation::kMaximumSegments> dictation_present{};
     if (outbox_.journal()) {
         for (size_t slot = 0; slot < VoiceOutbox::kSlots; ++slot) {
             SavedVoiceCapture saved;
-            if (outbox_.journal()->Read(slot, saved) != VoiceStoreResult::Ok ||
-                !saved.capture.IsDictation())
+            if (outbox_.journal()->Read(slot, saved) != VoiceStoreResult::Ok)
                 continue;
+            if (!saved.capture.IsDictation()) {
+                uint64_t uploaded_unix_ms = 0;
+                if (LoadAwaitingReceipt(slot, saved.sequence, uploaded_unix_ms)) {
+                    awaiting_receipt_[slot] = true;
+                    awaiting_receipt_unix_ms_[slot] = uploaded_unix_ms;
+                    awaiting_receipt_mono_us_[slot] = 0;  // Unknown after a reboot.
+                }
+                continue;
+            }
             const auto& record = dictation_journal_.Get();
             if (saved.capture.dictation_session_id != record.id ||
                 saved.capture.chunk_sequence >= record.count ||
@@ -550,23 +935,35 @@ void VoiceRecorder::Run() {
             dictation_missing_parts_ = true;
             dictation_error_.store(true);
         }
-    dictation_input_blocked_.store(!dictation_journal_.Get().authorized);
+    dictation_input_blocked_.store(dictation_discard_pending_.load() ||
+                                   !dictation_journal_.Get().authorized);
     PublishDictation();
     RefreshCount();
     if (storage_ready_.load() && has_context_.load())
         notify_(Result::ContextReady, 0);
     unsigned storage_attempts = 0;
     int64_t storage_retry_after = 0;
+    ServiceDictationDiscard();
     while (!stopping_.load()) {
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000));
+        if (ServiceDictationDiscard())
+            continue;
         VoiceContext context;
         VoiceId repair_conversation;
         bool dirty = false, allow = false, replay = false, retry_storage = false,
              commit_context = false, repair = false;
         std::array<VoiceCaptureReceipt, VoiceOutbox::kSlots> receipts;
         size_t count = 0;
+        std::array<UploadMark, VoiceOutbox::kSlots> marks;
+        size_t mark_count = 0;
+        bool refresh = false;
         {
             std::lock_guard<std::mutex> lock(mutex_);
+            mark_count = upload_mark_count_;
+            std::copy_n(upload_marks_.begin(), mark_count, marks.begin());
+            upload_mark_count_ = 0;
+            refresh = refresh_requested_;
+            refresh_requested_ = false;
             context = requested_context_;
             commit_context = requested_commit_;
             dirty = context_dirty_;
@@ -610,16 +1007,24 @@ void VoiceRecorder::Run() {
         }
         VoiceRecording::Work work;
         PrepareDictation();
+        PrepareDictationContinuation();
         if (dictation_retry_work_ && esp_timer_get_time() >= dictation_retry_after_) {
             const auto retry = *dictation_retry_work_;
             dictation_retry_work_.reset();
             Save(retry);
         }
-        while (recording_->Take(work))
+        // A failed save retains its Processing lease. Do not overwrite its
+        // retry handle with the second buffer if storage remains unavailable.
+        while (!dictation_retry_work_ && recording_->Take(work))
             Save(work);
+        PrepareDictationContinuation();
         ServiceDictation();
         for (size_t i = 0; i < count; ++i)
             ApplyReceipt(receipts[i]);
+        for (size_t i = 0; i < mark_count; ++i)
+            ApplyUploadMark(marks[i]);
+        if (refresh)
+            RefreshCount();
         if (repair) {
             const bool queued = PrepareRetry(repair_conversation);
             notify_(queued ? Result::RetryQueued : Result::RetryUnavailable, 0);
