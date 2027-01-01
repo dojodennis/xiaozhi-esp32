@@ -26,8 +26,18 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Prepare native host test tools and pinned public inputs
+        shell: bash
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends g++ libssl-dev nodejs libcairo2 python3-venv
+          python -m venv "$RUNNER_TEMP/orbit-host-tests"
+          "$RUNNER_TEMP/orbit-host-tests/bin/python" -m pip --isolated install --disable-pip-version-check --no-cache-dir --index-url https://pypi.org/simple -r scripts/tests/requirements-host.txt
+          "$RUNNER_TEMP/orbit-host-tests/bin/python" scripts/prepare_host_test_inputs.py
+
       - name: Test build tooling
-        run: python -m unittest discover -s scripts/tests -v
+        run: |
+          "$RUNNER_TEMP/orbit-host-tests/bin/python" -m unittest discover -s scripts/tests -v
 
       - id: select
         name: Select variants based on changes
