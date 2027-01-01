@@ -115,7 +115,16 @@ void Application::OrbitServiceFrame(const std::string& state, const std::string&
             Settings("provisions", true).SetInt("dojo_service", 0);
             orbit_service_ready_ = false;
             orbit_service_review_.Reset();
-            orbit_service_review_dismissed_ = {};
+            // Return to fresh capture without reopening the completed note.
+            // Its audio, journal and saved desk notes remain unchanged.
+            const auto recorder = std::atomic_load(&provisions_recorder_);
+            const auto record =
+                recorder ? recorder->DictationRecord() : provisions::dictation::Record{};
+            orbit_service_review_dismissed_ =
+                record.state == provisions::dictation::State::Reviewed &&
+                        record.pending == provisions::dictation::Action::None
+                    ? record.id
+                    : provisions::VoiceId{};
             orbit_service_code_.clear();
             const bool wifi_setup = IsOrbitWifiSetup();
             if (!wifi_setup) {
@@ -544,7 +553,8 @@ void Application::TickOrbitService() {
         if (connected && !provisions_network_busy_.load())
             recorder->RequestReplay();
     } else if (orbit_service_ready_ && r.state == provisions::dictation::State::Reviewed &&
-               !recorder->PendingCount() && !previous_binding_record) {
+               r.id != orbit_service_review_dismissed_ && !recorder->PendingCount() &&
+               !previous_binding_record) {
         orbit_service_status_ = "Sent to Dojo\nReview at desk";
     }
     if (orbit_view_.load() == OrbitView::Service)

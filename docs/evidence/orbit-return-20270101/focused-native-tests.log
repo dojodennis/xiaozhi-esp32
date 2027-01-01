@@ -1,0 +1,12 @@
+test_actual_gateway_ready_hello_restores_original_binding_and_capture (test_orbit_service_return.ServiceReturnTests.test_actual_gateway_ready_hello_restores_original_binding_and_capture) ... ok
+test_chef_ack_does_not_dismiss_an_incomplete_record (test_orbit_service_return.ServiceReturnTests.test_chef_ack_does_not_dismiss_an_incomplete_record) ... ok
+test_completed_record_return_stays_ready_without_reopening_old_review (test_orbit_service_return.ServiceReturnTests.test_completed_record_return_stays_ready_without_reopening_old_review) ... ok
+test_dismissed_completed_record_keeps_ready_caption (test_orbit_service_return.ServiceReturnTests.test_dismissed_completed_record_keeps_ready_caption) ... ok
+test_ineligible_return_keeps_qr_and_recovery_cannot_start_capture (test_orbit_service_return.ServiceReturnTests.test_ineligible_return_keeps_qr_and_recovery_cannot_start_capture) ... ok
+test_late_review_cannot_replace_return_and_new_capture_clears_dismissal (test_orbit_service_return.ServiceReturnTests.test_late_review_cannot_replace_return_and_new_capture_clears_dismissal) ... ok
+test_switch_still_refuses_open_unsynced_pending_or_faulted_capture (test_orbit_service_return.ServiceReturnTests.test_switch_still_refuses_open_unsynced_pending_or_faulted_capture) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 13.779s
+
+OK

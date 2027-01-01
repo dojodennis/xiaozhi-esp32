@@ -1,0 +1,150 @@
+{
+  "task": "OS-07-RETURN-01",
+  "reviewed_at_utc": "2026-10-23T05:38:39.645034+00:00",
+  "reviewer": {
+    "role": "Independent original cleanup_review; firmware source reviewer",
+    "identity": "01a13413-48f7-7122-9159-9b639429c201",
+    "source_chat": "01a10d8a-a311-7b81-8c42-706dd415f101"
+  },
+  "disposition": "GO_FROZEN_SOURCE_ONLY",
+  "findings": [],
+  "candidate": {
+    "checkout": "/private/tmp/orbit-return-firmware-20261023",
+    "branch": "codex/orbit-service-return-20261023",
+    "base": "bdc2566129806e40f79b57d4853a028763348571",
+    "base_tree": "c47e6bda2d8754e2b31397d6f8c81828822c51b0",
+    "historical_recorded_source_with_identical_tree": "25bd8f6e91f0292b121debf6114300e68b0f1967",
+    "manifest_path": "/private/tmp/orbit-return-firmware-evidence-20261023/checked-files.sha256",
+    "manifest_sha256": "cd8566895d3fc99d4cd703b395a5ea5679420f05a45159131c0ad7fe94263b51",
+    "reviewed_files_sha256": {
+      "main/provisions_service_application.cc": "575b5209ec33779b3ecc346c6df12ea56e0cf9c9fc7d8830d65c368771bb889b",
+      "scripts/tests/test_orbit_service_return.py": "9d2961b46eb66237115df0ffbb351643517b38a9620f9b342aa0fa059de16f74",
+      "scripts/tests/fixtures/orbit_service_return_ready.json": "ddbab6889eb48b2aed268ea0b795710f4dceb59ff2077aa5ee843967d8d59c1c"
+    },
+    "all_three_files_match_before_and_after_native_check": true,
+    "production_delta": "12 insertions / 2 deletions, only main/provisions_service_application.cc"
+  },
+  "scope_and_conclusion": "No verified actionable defect in the bounded completed-record RAM dismissal and ready-caption repair. Supports root final source checkpoint/publication decision; no signing, installation, device/runtime behavior or complete RETURN integration approval.",
+  "static_review": [
+    {
+      "path": "main/provisions_service_application.cc",
+      "lines": "109-127",
+      "conclusion": "Chef acknowledgement resets the UI review and sets only RAM dismissed ID. Only the current snapshot in Reviewed state with pending Action::None is selected. It neither mutates the recorder snapshot nor writes journal/audio/backend/notes/NVS schema or authority."
+    },
+    {
+      "path": "main/provisions_service_application.cc",
+      "lines": "23-47,50-81",
+      "conclusion": "Existing mode selection still refuses open/stopped, pending/unsynced, busy/fault/discard, recording/input/output/network/timer conditions. No admission or wire changes."
+    },
+    {
+      "path": "main/provisions_service_application.cc",
+      "lines": "298-388,494-528,555-558",
+      "conclusion": "Automatic old-record review and Reviewed caption skip the exact dismissed ID. Review callbacks recheck current protocol/session/open channel and binding/record before applying; production changed condition does not weaken those checks."
+    },
+    {
+      "path": "main/provisions_service_application.cc",
+      "lines": "257-289",
+      "conclusion": "Existing recovery path refuses fresh capture; current negotiated capture context is required. A successful fresh start clears dismissal so new-record review remains available."
+    },
+    {
+      "path": "main/provisions_service_application.cc",
+      "lines": "146-179",
+      "conclusion": "QR, expiry and recovery state transitions remain unchanged."
+    },
+    {
+      "path": "main/provisions_dictation_recorder.cc",
+      "lines": "123-135",
+      "conclusion": "Snapshot access is mutex-protected and returns by value. New source calls the getter only; actual recorder persistence code is unchanged."
+    },
+    {
+      "path": "main/application.cc",
+      "lines": "1076-1108",
+      "conclusion": "Existing input callback filters current protocol and matching frame session before dispatch. Existing generic queued Chef acknowledgement behavior is unchanged; this review does not claim a new session-generation fix."
+    }
+  ],
+  "independent_checks_actually_run": [
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p test_orbit_service_return.py -v",
+      "exit_code": 0,
+      "tests": 7,
+      "elapsed_seconds": 9.793,
+      "sanitizers": "AddressSanitizer and UndefinedBehaviorSanitizer; native temp harness compiles actual production methods, review model and parser with controlled transport/recorder/audio support",
+      "covered": [
+        "Actual supplied gateway hello and original binding; mismatched context refusal",
+        "Completed return ready for 90 ticks without reopening review",
+        "Late old/session/record callbacks and fresh capture dismissal reset",
+        "Ready caption on dismissed completed record",
+        "Twelve switch refusal conditions",
+        "QR fallback and recovery fresh-capture refusal",
+        "Incomplete/pending control Chef ACK exclusion"
+      ]
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0
+    },
+    {
+      "check": "Three source hashes, frozen manifest/diff identities, base tree equality, current unsigned binary/ELF and five accepted-profile input hashes",
+      "result": "All exact. No build or device operation performed by reviewer."
+    }
+  ],
+  "supporting_independent_static_review": {
+    "agent": "orbit_gateway",
+    "scope": "Read-only exact production hash; completion scope, queued review correlation, previous-binding retention, fresh capture, QR/recovery",
+    "result": "No concrete finding; no edits/tests/network/runtime/device actions by supporting reviewer"
+  },
+  "editor_evidence_inspected_not_rerun": {
+    "candidate_full_host": "386 tests, OK; exit 0",
+    "fresh_base_full_host": "379 tests, OK; exit 0",
+    "same_final_harness_on_base": "7 tests: 4 expected failures / 3 controls; same harness hash 9d2961b46eb66237115df0ffbb351643517b38a9620f9b342aa0fa059de16f74",
+    "candidate_native": "7 tests, OK; exit 0",
+    "canonical_unsigned_build": "ESP-IDF 6.0.2 accepted-profile build exit 0; log compiles provisions_service_application.cc.obj and links xiaozhi.elf; no reviewer rebuild",
+    "unsigned_artifact": {
+      "sha256": "6ce18383da32ed0b990047ca5741466b8a5af39d33e222bb9a2df299dec2ab7f",
+      "bytes": 4063232,
+      "elf_sha256": "3ae5c08529deb21816154c157d3bfe42b94c8bbd7c6bd86cd76f5b691bc10dbc",
+      "slot_bytes": 4128768,
+      "unsigned_headroom_bytes": 65536,
+      "signing_disabled_reported": true,
+      "current_inputs_match_accepted_metadata": true,
+      "current_input_sha256": {
+        "sdkconfig": "48a32fd9c8993669a1756fce27538695e289771b8d3351fdbb082c944c354d2d",
+        "dependencies.lock": "f9f8cb891983801320a3e0c1b38ce8832f9b21ee6a92e5d21ff580e574782652",
+        "main/boards/m5stack/stopwatch/capture_profile.json": "af69c630099139be80100b34a71553ca3102aeb66ecff74663eb1ea7ee34ea80",
+        "build/partition_table/partition-table.bin": "5d8d16317648dc292e807db7834e3ec86b4cf9784ab2992348be47f0aa17f7d1",
+        "build/generated_assets.bin": "11f3abd184183956f065a36fa352f93ce9a1b0b6090b5ece55c6709ee2c90561"
+      }
+    },
+    "accepted_metadata_manifest": {
+      "path": "/Users/dojo/yacht-Provisions-ios/Provisions/tmp/orbit-startup-crest-20261010/manifest.json",
+      "sha256": "fdadc4c1b7b14a9d2124d013ed71423a2eb642069e53d7aa5fd23859bffde36a",
+      "limit": "Historical accepted-input/source reference only; not a current target or installed-binary readback."
+    }
+  },
+  "evidence_sha256": {
+    "candidate.diff": "2daea91ceb66f7d14a06910d5eb3b7981052f6835611bae2a563d4009150f447",
+    "candidate-native-final.log": "fa3f84a5e9236608f7d3656fba99e3470de60c831c3e28407dfe37cdf281ceff",
+    "candidate-native-result.json": "df6bfe65f0f36739bd2a7222e686d97ebf2bb0891e2b013f56d0b0fee1886248",
+    "baseline-native-final.log": "20ad667a3d69a64ec6d6fc6444fc58f19518da88ea225893ba7b3f706e0160c2",
+    "baseline-native-result.json": "4dce81192409ee3b56e61a949c3fb398fe456e8203c40292008521773197c7dc",
+    "full-host-tests.log": "42ec42e404a2a12462071a1678b5cd47b83dd4ef4996237ac1f3b2f119d39853",
+    "full-host-tests-result.json": "f01c4ffa594dd9aa30ebd638face7a691ed09a7655ad248943d53e4b513abf29",
+    "baseline-full-host-tests.log": "3e820ad91f81ead1a9a3ce2fd472cc2ff3ed8259ebc8268560f2f8d8773d61e6",
+    "baseline-full-host-result.json": "7eee015c50f8f0853d0fd7a785b7be97c65c822d20bd3c032cf7e6321da1664c",
+    "unsigned-build-preflight.json": "a1d636c3653e4920ccae8c664e21fbc55206b30a6366f9d4dd2a67b524856498",
+    "unsigned-artifact-result.json": "e6d92c3112cf9abd675976d255a1e014b47e0da0fad837d48f241766968f9425",
+    "unsigned-image-info.txt": "453621b4427afb8d6f722a28f87c520659a8e9b4b6a5b64b8899256eeac7de20",
+    "canonical-build-result.json": "fa0d2d20bde899eacb9af270a4c48cec31e4ff35724d8b72066b7839c5088721",
+    "canonical-unsigned-build.log": "b29e6b4df7f05aa701833abbcbaccbbb7fc8db80be8a52127a6266fcce3019bf"
+  },
+  "limits": [
+    "Native harness uses controlled transport, recorder and audio support. Actual storage/journal/audio persistence and hardware behavior are not physically exercised by this review.",
+    "No full-suite rerun or canonical ESP-IDF rebuild by reviewer; those inspected results belong to the firmware editor. Only seven focused native cases and whitespace were independently executed.",
+    "Unsigned artifact identity and unsigned slot headroom are verified; no signed artifact, signed size, signature or device suitability GO is inferred.",
+    "Historical baseline source tree equivalence does not prove current installed target state or current authority.",
+    "Backend/gateway/firmware release composition, current-main integration, live activation, signing, sole-installer device gates and Dennis same-shift physical acceptance remain separate. Whole-trip General/Guest saved-note retention and accepted CLEAN scope remain unchanged.",
+    "Reviewer made no source edits, network/service/listener/provider/device/signing/flash calls, and no plan/portfolio or external-chat changes."
+  ],
+  "next_action": "Firmware owner may copy this review artifact to durable recovery. Root retains final source checkpoint/push decision and all later integration/release authority.",
+  "review_artifact_only": true
+}

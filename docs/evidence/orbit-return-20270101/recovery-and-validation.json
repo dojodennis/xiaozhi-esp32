@@ -1,0 +1,90 @@
+{
+  "task_id": "OS-07-RETURN-01",
+  "component_owner": "orbit_firmware",
+  "recorded_at_utc": "2027-01-01T06:31:21.391795+00:00",
+  "status": "Recovered frozen reviewed source; source checkpoint approved by root after recovered-byte confirmation and focused native pass; integration/release/install remain separate",
+  "branch": "codex/orbit-service-return-20261023",
+  "base": "bdc2566129806e40f79b57d4853a028763348571",
+  "base_tree": "c47e6bda2d8754e2b31397d6f8c81828822c51b0",
+  "historical_recorded_installed_source_tree_equivalent": "25bd8f6e91f0292b121debf6114300e68b0f1967",
+  "recovery": {
+    "original_temporary_checkout_gone": true,
+    "durable_checkout": "/Users/dojo/Developer/orbit-return-firmware-20261023",
+    "original_receipt_sha256": "d70f1cb74827ab3d5e63513c9c2235e7ad53565d1558862addfc054d7cdebbb7",
+    "original_artifacts_manifest_sha256": "2147a55b7d1a5e97e3a7121a8cca67cb49f8258d65f74492dcc10a143ff9b60a",
+    "all_original_29_artifacts_verified_unchanged": true,
+    "source_files_byte_identical_to_overlay_and_review": {
+      "main/provisions_service_application.cc": "575b5209ec33779b3ecc346c6df12ea56e0cf9c9fc7d8830d65c368771bb889b",
+      "scripts/tests/test_orbit_service_return.py": "9d2961b46eb66237115df0ffbb351643517b38a9620f9b342aa0fa059de16f74",
+      "scripts/tests/fixtures/orbit_service_return_ready.json": "ddbab6889eb48b2aed268ea0b795710f4dceb59ff2077aa5ee843967d8d59c1c"
+    },
+    "source_manifest_sha256": "cd8566895d3fc99d4cd703b395a5ea5679420f05a45159131c0ad7fe94263b51",
+    "complete_candidate_diff_sha256": "2daea91ceb66f7d14a06910d5eb3b7981052f6835611bae2a563d4009150f447",
+    "complete_diff_method": "Concatenate ordinary HEAD diff for tracked production file, then git diff --no-index /dev/null for new test, then new fixture, in original saved order; byte-identical to saved candidate.diff",
+    "tracked_only_diff_sha256": "32181b50197db84153becca90dfffc013decde365181b49133d5fd40cb5d6800",
+    "tracked_only_diff_limit": "Ordinary git diff omits untracked test/fixture; 32181b50 is not the complete frozen candidate hash",
+    "original_checkouts_preserved": true
+  },
+  "independent_review": {
+    "disposition": "GO_FROZEN_SOURCE_ONLY",
+    "reviewer": "cleanup_review",
+    "date": "2026-10-23",
+    "receipt_sha256": "4f3b44c9e24b9b845f9b2a40630153619fb5e567898c194720cda59f15c1602c",
+    "scope": "Original exact frozen three source files; root independently rechecked recovered bytes against this review before checkpoint GO; no new feature/source delta"
+  },
+  "current_validation": {
+    "focused_native_cases": 7,
+    "passed": 7,
+    "failed": 0,
+    "test_duration_seconds": 13.779,
+    "wrapper_seconds": 13.849,
+    "sanitizers": [
+      "AddressSanitizer",
+      "UndefinedBehaviorSanitizer"
+    ],
+    "outbound_network_denied": true,
+    "python": "3.14.6",
+    "compiler": "Apple clang21.0.0 clang-2100.4.1.1 arm64-apple-darwin27.3.0",
+    "log_sha256": "5e53f015f068df5b8f920f385205b02eed9ad27687231381b320955d2fa7e544",
+    "method": "Existing production-method harness; controlled transport/recorder/audio support; actual gateway ready fixture; no device/live runtime"
+  },
+  "historical_validation_not_rerun": {
+    "date": "2026-10-23",
+    "candidate_host_tests": 386,
+    "baseline_host_tests": 379,
+    "baseline_final_native_harness": "4 expected failures,3 controls pass",
+    "canonical_unsigned_build": "Accepted capture profile, ESP-IDF6.0.2; build exit0",
+    "unsigned_artifact_sha256": "6ce18383da32ed0b990047ca5741466b8a5af39d33e222bb9a2df299dec2ab7f",
+    "unsigned_artifact_bytes": 4063232,
+    "unsigned_headroom_bytes": 65536,
+    "artifact_status": "Historical PRECOMMIT unsigned build only; not rebuilt or rebound by source publication, not a release/install artifact"
+  },
+  "publication_preflight": {
+    "only_workflow": ".github/workflows/build.yml",
+    "workflow_sha256": "ce1d9e2c4d6b8950726570482a4eb84a5e9e13e13e8c1d10f24abfbf45df50e8",
+    "push_branches": [
+      "main",
+      "ci/*"
+    ],
+    "target_branch_triggers_workflow": false,
+    "workflow_changed": false,
+    "normal_non_force_push_only": true,
+    "hooks_or_signing_override": false,
+    "secrets_check": "Explicit reviewed source+evidence files only; synthetic fixture; no credential/private-key/config/environment/customer/device data; bounded private-key/token/JWT signature scan zero matches"
+  },
+  "unchanged_scope": [
+    "RAM-only dismissal of completed/no-pending record",
+    "existing journal/audio/backend saved notes",
+    "fresh capture clears dismissal",
+    "open/unsynced refusal and late-callback guards",
+    "normal QR/recovery fallback",
+    "wire/NVS/board/profile/lock"
+  ],
+  "remaining_gates": [
+    "source checkpoint remote readback and bundle recovery receipt",
+    "separate integration/merge decision",
+    "separate exact release composition and any package/signing/install authority",
+    "same-shift physical acceptance after applicable delivery gates"
+  ],
+  "no_device_or_runtime_operations": true
+}
