@@ -1,0 +1,41 @@
+{
+  "task_id": "OS-07-RETURN-01",
+  "recorded_at_utc": "2027-01-01T08:33:28.973524+00:00",
+  "base_main": "ffbfe36f08c5e77b71de5f8f221edd830a9e400a",
+  "candidate_head": "af78b11841ec7890e8f4e224166d9a3868ebe8c6",
+  "main_manifest_sha256": "d0de14b365fae4cf3b4a7321ca185d7f474c27221a1e337910f056c8297f5422",
+  "candidate_manifest_sha256": "6224fbedbf71fcb1c9b0cb9bb37fc2b1123b74d7bd7d5b056d43c130da8a90e9",
+  "manifest_delta": "Only acceptedWi-Fi override; uart-eth-modem==0.6.0/esp-ml307~3.6.6 unchanged",
+  "tracked_lock": {
+    "base": false,
+    "candidate": false
+  },
+  "local_compile_lock": "Separate generatedESP-IDF6.0.2 evidence, not a CI6.1lock; contains sameuart-uhci0.3.3/componenthash0e391c695621ac725506166b908146a02e9cff26e6d36f8e43e7e63b5b1d200f",
+  "uart033": {
+    "official_archive_sha256": "92533e965fcb0eb2ed1a452f9611931f46cde167925de8d1e5c0bf32709b5a4f",
+    "source_sha256": "53f77e571aef4929e03fcf6f82abd4f59749ec408bdb0d3b471f1a3db3b4716a",
+    "manifest_sha256": "c190878c1de3fd3d8d67a508b204516083d63a983a171381251529f33e4a37f1",
+    "source_matches_candidate_public_cache": true,
+    "ci_version": "0.3.3",
+    "ci_line204_matches_source": true,
+    "constraints": "Inheritedml307^0.3.2 andeth^0.3.0 exclude0.4.x"
+  },
+  "sdk_headers": {
+    "stable": {
+      "ref": "fff9895c82d744c7237be8847347bdd1b07c6643",
+      "sha256": "00f0df57a3cd98232107b711b395dc9bc1eb26d1961cbaa3febc16a1d137e380",
+      "legacy_api_declared": true,
+      "replacement_api_declared": false
+    },
+    "failed-moving": {
+      "ref": "4e84ea1223f",
+      "sha256": "b573b6d349364add3120ba3731bc240d0670a2560cb53fc9b0090b63d1490f49",
+      "legacy_api_declared": false,
+      "replacement_api_declared": true
+    }
+  },
+  "stable_sdk": "Officialv6.1 annotatedtag4dc1c65503e98e9a6b4c3c5646237280ba79829b resolvesfff9895c82d744c7237be8847347bdd1b07c6643;ESP32-S31sourcepresent",
+  "recommended_scope": "Pin only existingIDF6.1jobcontainer to officialv6.1 indexdigest81893c71bb5e570088901f21def8684c25cd2a9020281bd01b843a7655edb18c; failclosedSDKHEADassert; keep178defaults/two6.1variants unchanged",
+  "upstream_alternative": "UART0.4.1 fix1c11d04cda80bea945ad14eb29a28ff34e2cbf28 exists, but requires crossingbehavioral0.4.0 plus parentmodem constraints; reject as unnecessaryscope",
+  "baseline_limit": "Source/dependencychain/header comparison proves inheritedincompatibleAPI path, not an executedcurrentmain6.1build. No fullCIlockartifactavailable fromfailedjob."
+}

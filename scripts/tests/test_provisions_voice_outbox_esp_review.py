@@ -173,7 +173,8 @@ void esp_fill_random(void* p,size_t bytes) {
 }
 esp_err_t nvs_open(const char* space,int mode,nvs_handle_t* handle) {
     assert(std::string(space)=="orbit_audio" && (mode==NVS_READONLY||mode==NVS_READWRITE));
-    if(state.bad("open"))return ESP_FAIL;*handle=++state.handles;return ESP_OK;
+    if(state.bad("open"))return ESP_FAIL;
+    *handle=++state.handles;return ESP_OK;
 }
 void nvs_close(nvs_handle_t) {}
 esp_err_t nvs_get_blob(nvs_handle_t,const char* key,void* out,size_t* bytes) {
@@ -240,14 +241,16 @@ int psa_aead_set_nonce(psa_aead_operation_t* op,const uint8_t* nonce,size_t size
     return result==1?0:-1;
 }
 int psa_aead_update_ad(psa_aead_operation_t* op,const uint8_t* aad,size_t size) {
-    if(state.bad("aad"))return -1;int n=0;auto* ctx=static_cast<EVP_CIPHER_CTX*>(op->ctx);
+    if(state.bad("aad"))return -1;
+    int n=0;auto* ctx=static_cast<EVP_CIPHER_CTX*>(op->ctx);
     int result=op->encrypt?EVP_EncryptUpdate(ctx,nullptr,&n,aad,int(size)):
         EVP_DecryptUpdate(ctx,nullptr,&n,aad,int(size));return result==1?0:-1;
 }
 int psa_aead_update(psa_aead_operation_t* op,const uint8_t* input,size_t size,
                     uint8_t* output,size_t capacity,size_t* written) {
     assert(size<=1024 && capacity>=size && capacity<=1040);
-    if(state.bad("update"))return -1;int n=0;auto* ctx=static_cast<EVP_CIPHER_CTX*>(op->ctx);
+    if(state.bad("update"))return -1;
+    int n=0;auto* ctx=static_cast<EVP_CIPHER_CTX*>(op->ctx);
     int result=op->encrypt?EVP_EncryptUpdate(ctx,output,&n,input,int(size)):
         EVP_DecryptUpdate(ctx,output,&n,input,int(size));*written=n;
     return result==1?0:-1;
@@ -255,14 +258,16 @@ int psa_aead_update(psa_aead_operation_t* op,const uint8_t* input,size_t size,
 int psa_aead_finish(psa_aead_operation_t* op,uint8_t* output,size_t capacity,
                     size_t* written,uint8_t* tag,size_t tag_capacity,size_t* tag_written) {
     assert(op->encrypt && capacity>=16 && tag_capacity==16);
-    if(state.bad("finish"))return -1;auto* ctx=static_cast<EVP_CIPHER_CTX*>(op->ctx);int n=0;
+    if(state.bad("finish"))return -1;
+    auto* ctx=static_cast<EVP_CIPHER_CTX*>(op->ctx);int n=0;
     bool ok=EVP_EncryptFinal_ex(ctx,output,&n)==1 && EVP_CIPHER_CTX_ctrl(ctx,EVP_CTRL_GCM_GET_TAG,16,tag)==1;
     *written=n;*tag_written=state.bad("short_tag")?15:16;return ok?0:-1;
 }
 int psa_aead_verify(psa_aead_operation_t* op,uint8_t* output,size_t capacity,
                     size_t* written,const uint8_t* tag,size_t tag_size) {
     assert(!op->encrypt && capacity>=16 && tag_size==16);
-    if(state.bad("verify"))return -1;auto* ctx=static_cast<EVP_CIPHER_CTX*>(op->ctx);int n=0;
+    if(state.bad("verify"))return -1;
+    auto* ctx=static_cast<EVP_CIPHER_CTX*>(op->ctx);int n=0;
     bool ok=EVP_CIPHER_CTX_ctrl(ctx,EVP_CTRL_GCM_SET_TAG,16,const_cast<uint8_t*>(tag))==1 &&
         EVP_DecryptFinal_ex(ctx,output,&n)==1;*written=n;return ok?0:-1;
 }

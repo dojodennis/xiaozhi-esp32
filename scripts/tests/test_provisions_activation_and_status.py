@@ -8,6 +8,7 @@ class ActivationAndStatus(unittest.TestCase):
         program = r'''
 #include <cassert>
 #include <cstdint>
+#include <initializer_list>
 #include <mutex>
 #define ESP_LOGI(...) ((void)0)
 #define ESP_LOGE(...) ((void)0)

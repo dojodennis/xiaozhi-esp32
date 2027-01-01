@@ -448,9 +448,14 @@ uint32_t entropy_value = 0;
 std::function<void()> pending_task;
 
 void* operator new(std::size_t size, const std::nothrow_t&) noexcept {
-    return fail_nothrow_allocation ? nullptr : std::malloc(size);
+    if (fail_nothrow_allocation) return nullptr;
+    try {
+        return ::operator new(size);
+    } catch (const std::bad_alloc&) {
+        return nullptr;
+    }
 }
-void operator delete(void* pointer, const std::nothrow_t&) noexcept { std::free(pointer); }
+void operator delete(void* pointer, const std::nothrow_t&) noexcept { ::operator delete(pointer); }
 uint32_t esp_random() { return entropy_value++; }
 void vTaskDelete(void*) {}
 int xTaskCreate(void (*task)(void*), const char*, int, void* argument, int, void*) {

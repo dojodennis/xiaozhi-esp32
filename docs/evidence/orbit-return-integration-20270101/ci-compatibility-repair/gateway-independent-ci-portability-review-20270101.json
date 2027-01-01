@@ -1,0 +1,218 @@
+{
+  "task": "OS-07-RETURN-01",
+  "reviewer": "orbit_gateway",
+  "at_utc": "2027-01-01T08:37:33.626686+00:00",
+  "disposition": "GO_EXACT_TEN_FILE_CI_COMPATIBILITY_REPAIR_FOR_FEATURE_CHECKPOINT_AND_CI",
+  "parent": "af78b11841ec7890e8f4e224166d9a3868ebe8c6",
+  "owner_freeze_sha256": "9db20debbe00ba0f0460e86785de1567ed0832f0c012da3624fdec7f8f05c344",
+  "repair_patch_sha256": "7324abe85db68e5835f9546eb0c16a1eeee38f6c0d731e088fed0825f081dc7e",
+  "repair_manifest_sha256": "097a67e471b44d810d5b11e0928a49835a98513ba3cbd79fb9bb59fff56cacad",
+  "members": [
+    {
+      "path": ".github/workflows/build.yml",
+      "sha256": "38fe9ac1aa3e4df2659dcac4526f0cbf4420783c9f87991e59d70549fe1c319f"
+    },
+    {
+      "path": "main/provisions_dictation_application.cc",
+      "sha256": "baaf23cacb17b2acaf7d743e27fe27fa72d048cdca2490370aea280c4c292b52"
+    },
+    {
+      "path": "main/provisions_timer_snapshot.cc",
+      "sha256": "4f83aaf618bdf9b523f71b1054906f866d5230f9aeb5bf5f9b6081365c8b3108"
+    },
+    {
+      "path": "scripts/tests/test_orbit_service_review.py",
+      "sha256": "c8f30f924c643a87228b4fbe450e275ea4e43ba6035f23d57aa03c6a03666aaf"
+    },
+    {
+      "path": "scripts/tests/test_provisions_activation_and_status.py",
+      "sha256": "e2ff8a0d7e499f60ea394c4e2f7d2027b1a8542f6e057835f4e865cd31ad81e1"
+    },
+    {
+      "path": "scripts/tests/test_provisions_local_capture_integration_review.py",
+      "sha256": "1e09d9c883ae43bc5c17c4d23fd12eee9a639eb31a453fcb815ebd574b4fd834"
+    },
+    {
+      "path": "scripts/tests/test_provisions_reconnect_policy.py",
+      "sha256": "67009c58239721fe6947ceb816ed32463abf9bdb5a6fd7e8d498c137ee29ffe9"
+    },
+    {
+      "path": "scripts/tests/test_provisions_voice_outbox_esp_review.py",
+      "sha256": "431987bacf7f7c45f60c263509a12463d7a298df6b7699f8046fe19d10984477"
+    },
+    {
+      "path": "scripts/tests/test_provisions_voice_recorder_review.py",
+      "sha256": "22295e66f0d9843a994ebabc8477abed49c45f1149184aa36d534acaa298b8bc"
+    },
+    {
+      "path": "scripts/tests/test_provisions_voice_recording_review.py",
+      "sha256": "fe85143cb926d7db5942b64f0d7c4a67911f155cfbeb3244f78546eadac999e8"
+    }
+  ],
+  "independent_checks": {
+    "affected_passed": 45,
+    "failed": 0,
+    "skipped": 0,
+    "seconds": 57.447,
+    "outbound_network": "OSdenied",
+    "scope": "Contributor affected42 plus3 actual timer snapshot tests; native production-method harnesses with existing ASan/UBSan/strict flags",
+    "ten_member_hashes_before_after": "match",
+    "all_1750_main_scripts_full_run_inputs_current": "match",
+    "whitespace": "pass",
+    "source_edits_by_reviewer": false
+  },
+  "source_scope": {
+    "contributor_test_files": 7,
+    "production_files": 2,
+    "ci_sdk_workflow_files": 1,
+    "no_product_feature_added": true,
+    "original154_manifest_changed_members": [
+      "main/provisions_dictation_application.cc",
+      "scripts/tests/test_orbit_service_review.py",
+      "scripts/tests/test_provisions_activation_and_status.py",
+      "scripts/tests/test_provisions_local_capture_integration_review.py",
+      "scripts/tests/test_provisions_voice_recorder_review.py",
+      "scripts/tests/test_provisions_voice_recording_review.py"
+    ],
+    "original154_review_is_historical_not_relabelled_unchanged": true,
+    "unchanged_other_frozen_members": 148
+  },
+  "findings_and_resolution": {
+    "harness_headers": "Add explicit cstring/initializer_list/string only; no extraction logic or flags changed.",
+    "harness_indentation": "Separate misleading one-line condition/loop and following statements; control flow unchanged.",
+    "harness_sample_casts": "Expected values modulo30000 are0\u202629999 and safely cast to actual int16_t sample type; expressions change bytes, assertion coverage/meaning retained.",
+    "harness_allocation": "Fault-injected nothrow allocation still returnsnullptr; normal path delegates standard throwing operator new and bad_alloc\u2192nullptr. Nothrow delete delegates standard delete, preserving ordinary/sized delete pairing rather than disabling ASan mismatch checks.",
+    "timer_reset": "Explicit .snapshot={} leaves empty/default Snapshot exactly as implicit aggregate initialization previously did; valid reset still requires matched websocket session and clears gate session/revision.",
+    "shopping_index": "Actual global focus is uint8_t at main/provisions_dictation_application.cc:26; casting before+1 preserves0\u2026256 arithmetic while matching size_t comparison.",
+    "sdk_source": "Pin only existing two IDF6.1 jobs from moving release-v6.1 to officialv6.1 image index81893c71\u2026; assert SDKHEADfff9895c\u2026 before export/build. Public image/header failure evidence supports narrower compatibility choice without UART/modem dependency bump."
+  },
+  "sdk_evidence_limits": {
+    "actual_failed_job": "53112397346/164469047109: uart-uhci0.3.3 references removed gdma_get_alignment_constraints under movingv6.1.1-1293-g4e84ea1223f",
+    "stable_header": "00f0df57 declares legacy API; movingb573b6d3 replaces with channel-alignment-info API",
+    "baseline_attribution": "Source/dependency/header comparison proves unchanged inherited incompatible path; no executed fresh-main6.1 baseline build or complete failedCI lock available.",
+    "image_binding": "OfficialDockerHub index81893c71,amd64f81b6e07,config1001c0c4 declares v6.1 clone; exact runtimeSDKHEAD will be enforced by actualCI.",
+    "new_sdk_image_run_by_reviewer": false,
+    "new_sdk_targets_success_claimed": false
+  },
+  "owner_contributor_evidence": {
+    "full_host_passed": 408,
+    "failed": 0,
+    "skipped": 0,
+    "unittest_seconds": 123.496,
+    "wrapper_seconds": 123.703,
+    "outbound_network": "OSdenied",
+    "validation_author": "cleanup_review acting contributor, not independent review of own patch",
+    "gcc_warning_proofs": "Owner actualtimerTU and exacttypedshoppingcondition fail-before/pass-after withGCC15.2Wall/Wextra/Werror; read-only receipt review, not reviewerESPcompile",
+    "owner_ring_elf": "Incremental unsigned ELF-only compile15.843s/bf2c30be\u2026; dirty-source compile evidence only, not a release artifact or newSDK6.1 target build"
+  },
+  "preserved_controls": [
+    "Werror",
+    "ASan/UBSan",
+    "No test skips/removals or compiler-warning suppression added",
+    "178defaultIDF6.0.2matrix+2IDF6.1targets",
+    "Allvalidators/triggers/contents:read and original build/sign/release/device gates",
+    "Hostbootstrap and build.py unchanged"
+  ],
+  "five_axes": {
+    "complexity": "Bounded10-file repair; source changes are two semantically equivalent lines; SDKpin explicit separate toolchain delta.",
+    "security": "No added permissions/secrets/runtime authority; immutableSDKimage+sourceassert failclosed; tests retain sanitizer and input-validation coverage.",
+    "billing": "No provider use or new job/matrix count; actualCIcost remains existing approved178+2 scope.",
+    "project_idioms": "Changes stay in owning test stubs/source initializers/workflow; no managed source edits or blanket globals/flags workaround.",
+    "cruft": "No unrelated product behavior/dependency upgrades; before failures and superseded receipts retained."
+  },
+  "open_verified_findings": [],
+  "evidence": [
+    {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-compatibility-repair-20270101/repair-freeze.json",
+      "sha256": "9db20debbe00ba0f0460e86785de1567ed0832f0c012da3624fdec7f8f05c344"
+    },
+    {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-compatibility-repair-20270101/repair-files.sha256",
+      "sha256": "097a67e471b44d810d5b11e0928a49835a98513ba3cbd79fb9bb59fff56cacad"
+    },
+    {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-compatibility-repair-20270101/repair.patch",
+      "sha256": "7324abe85db68e5835f9546eb0c16a1eeee38f6c0d731e088fed0825f081dc7e"
+    },
+    {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-idf61-watch-20270101/sdk-baseline-proposal.json",
+      "sha256": "1052ab77e8b4280717b9b4689c8d2049e06a266e017a2db8adda837b5eccb2fb"
+    },
+    {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-idf61-watch-20270101/dockerhub-v6.1-metadata.json",
+      "sha256": "0745c19428582372ea13498b0789c72a7fc77540892fd208a9dbe4cc7e306bdf"
+    },
+    {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-idf61-watch-20270101/dockerhub-v6.1-public-config-metadata.json",
+      "sha256": "6eaadd5cd9368af446f3fa34c0454306d2ae761d055bb833c8aec7089091245b"
+    },
+    {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-idf61-watch-20270101/dockerhub-release-v6.1-metadata.json",
+      "sha256": "0976314a20aaa547b7e248fe44fed1390a2d9ab3e412f8f0fcf10c1aeb1ced08"
+    },
+    {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-idf61-watch-20270101/gdma-stable.h",
+      "sha256": "00f0df57a3cd98232107b711b395dc9bc1eb26d1961cbaa3febc16a1d137e380"
+    },
+    {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-idf61-watch-20270101/gdma-failed-moving.h",
+      "sha256": "b573b6d349364add3120ba3731bc240d0670a2560cb53fc9b0090b63d1490f49"
+    },
+    {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-compatibility-repair-20270101/before-receipt.json",
+      "sha256": "6dd0a3e477f809fe2fe02a646e2e160dadc3cd6992e3ca75794970fa4a672c2d"
+    },
+    {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-compatibility-repair-20270101/production-after-receipt.json",
+      "sha256": "a4eb4f8a3d95b7e5939916b61d0943551cf587472359ec4026cdbb0d099cec01"
+    },
+    {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-20261023/firmware/integration-20270101/harness-portability-contribution/candidate.patch",
+      "sha256": "c05f9f1026999435843d7c3ea78b1f2027cc3c7eb1217a9161463700c7c541c7"
+    },
+    {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-20261023/firmware/integration-20270101/harness-portability-contribution/candidate-files.json",
+      "sha256": "e63ae7f2cb688400354cba06ac60fea865611aa3815c88d315d5f60943a07845"
+    },
+    {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-20261023/firmware/integration-20270101/harness-portability-contribution/CONTRIBUTION_HANDOFF.json",
+      "sha256": "b4f1ed3fd44952d92918c32c349105f07cedd1b8aaadf77ec57bb2b09a60bb59"
+    },
+    {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-20261023/firmware/integration-20270101/harness-portability-contribution/full-host-tests-result.json",
+      "sha256": "946cb21725b86a0837bf69f1bf1142b6e537efb2d6ba6f90198a4a63d2505f8a"
+    },
+    {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-20261023/firmware/integration-20270101/harness-portability-contribution/full-host-tests.log",
+      "sha256": "a5107aeb419855edd8215bb80f57661cb13516da29b496063dface4f63cb6684"
+    },
+    {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-20261023/firmware/integration-20270101/harness-portability-contribution/full-host-inputs-before.json",
+      "sha256": "bd2703b67c636aa9210423cc2e6ff3019f76852fcf0c3c534ae4a9b31b953cab"
+    },
+    {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-portability-repair-20270101/gateway-independent-affected-tests-result.json",
+      "sha256": "2857f0afbd8728fccbda6b51020530f9f6dbdbc1cc3021e65727235fd4d87961"
+    },
+    {
+      "path": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-portability-repair-20270101/gateway-independent-affected-tests.log",
+      "sha256": "e621079c4518cfa1e0933569cb5851c10103c99006577695521374c8137f3cca"
+    }
+  ],
+  "remaining_gates": [
+    "Owner exact reviewed feature checkpoint/push/remote-byte recovery",
+    "Root actual new exact-head LinuxGCC prepare+all applicable SDKCI, including runtimeSDKHEADassert; failed prior run preserved",
+    "Root exact-source main integration only after requiredCI",
+    "Separate deployment/signing/install/readback/physical acceptance authority/evidence"
+  ],
+  "performed": {
+    "source_edits": false,
+    "esp_or_device_build": false,
+    "provider": false,
+    "runtime_service": false,
+    "deployment": false,
+    "signing": false,
+    "device": false,
+    "release": false
+  }
+}

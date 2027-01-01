@@ -116,7 +116,7 @@ jobs:
             full_name: espressif-esp32-s31-korvo-1
     runs-on: ubuntu-latest
     container:
-      image: espressif/idf:release-v6.1
+      image: espressif/idf:v6.1@sha256:81893c71bb5e570088901f21def8684c25cd2a9020281bd01b843a7655edb18c
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -124,6 +124,9 @@ jobs:
       - name: Build ESP32-S31 variant
         shell: bash
         run: |
+          ci_sdk_commit="$(git -C "$IDF_PATH" rev-parse HEAD)"
+          printf 'SDK commit: %s\n' "$ci_sdk_commit"
+          test "$ci_sdk_commit" = "fff9895c82d744c7237be8847347bdd1b07c6643"
           source $IDF_PATH/export.sh
           python scripts/build.py ${{ matrix.board }} --name ${{ matrix.name }}
 

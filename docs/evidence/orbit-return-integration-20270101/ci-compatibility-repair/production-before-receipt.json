@@ -1,0 +1,35 @@
+{
+  "task_id": "OS-07-RETURN-01",
+  "recorded_at_utc": "2027-01-01T08:30:48.295156+00:00",
+  "source_head": "af78b11841ec7890e8f4e224166d9a3868ebe8c6",
+  "compiler": "/Users/dojo/.espressif/tools/xtensa-esp-elf/esp-15.2.0_20251204/xtensa-esp-elf/bin/xtensa-esp32s3-elf-g++",
+  "timer_actual_translation_unit_command": [
+    "/Users/dojo/.espressif/tools/xtensa-esp-elf/esp-15.2.0_20251204/xtensa-esp-elf/bin/xtensa-esp32s3-elf-g++",
+    "-std=c++17",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-I",
+    "/Users/dojo/Developer/orbit-return-firmware-integration-20270101/main",
+    "-I",
+    "/Users/dojo/Developer/orbit-return-firmware-integration-20270101/managed_components/espressif__cjson/cJSON",
+    "-c",
+    "/Users/dojo/Developer/orbit-return-firmware-integration-20270101/main/provisions_timer_snapshot.cc",
+    "-o",
+    "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-compatibility-repair-20270101/timer-before.o"
+  ],
+  "timer_exit_code": 1,
+  "shopping_exact_condition_command": [
+    "/Users/dojo/.espressif/tools/xtensa-esp-elf/esp-15.2.0_20251204/xtensa-esp-elf/bin/xtensa-esp32s3-elf-g++",
+    "-std=c++17",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-c",
+    "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-compatibility-repair-20270101/shopping-condition-before.cc",
+    "-o",
+    "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-compatibility-repair-20270101/shopping-before.o"
+  ],
+  "shopping_exit_code": 1,
+  "scope": "Compiler portability reproduction with unchanged production TU/condition; no executable/package/device output"
+}

@@ -308,7 +308,7 @@ ApplyResult Gate::Apply(const cJSON* frame, std::string_view websocket_session_i
         has_snapshot_ = false;
         session_id_.clear();
         revision_ = 0;
-        accepted_update = Update{.kind = Update::Kind::kReset};
+        accepted_update = Update{.kind = Update::Kind::kReset, .snapshot = {}};
         return ApplyResult::kAccepted;
     }
 

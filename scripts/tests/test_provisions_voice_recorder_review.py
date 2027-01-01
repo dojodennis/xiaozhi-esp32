@@ -722,7 +722,8 @@ void discarded_recording_cases() {
    assert(recorder.RequestDictationControl(dictation::Action::Start));drain();
    dictation_ack(recorder,dictation::State::Open);recorder.SetContinuousDictation(true);
    begin_dictation(recorder,2);drain();int16_t pcm[160]{};
-   for(unsigned i=0;i<1001;++i)assert(recorder.Append(2,pcm,160,1));drain();
+   for(unsigned i=0;i<1001;++i)assert(recorder.Append(2,pcm,160,1));
+   drain();
    discarded=recorder.DictationRecord().id;assert(recorder.PendingCount()==2);
    // Power loss: volatile active/armed parts disappear, durable audio stays.
   }

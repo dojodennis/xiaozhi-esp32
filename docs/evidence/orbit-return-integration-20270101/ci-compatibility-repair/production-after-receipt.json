@@ -1,0 +1,40 @@
+{
+  "task_id": "OS-07-RETURN-01",
+  "recorded_at_utc": "2027-01-01T08:33:27.492369+00:00",
+  "timer_actual_tu_exit": 0,
+  "timer_command": [
+    "/Users/dojo/.espressif/tools/xtensa-esp-elf/esp-15.2.0_20251204/xtensa-esp-elf/bin/xtensa-esp32s3-elf-g++",
+    "-std=c++17",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-I",
+    "/Users/dojo/Developer/orbit-return-firmware-integration-20270101/main",
+    "-I",
+    "/Users/dojo/Developer/orbit-return-firmware-integration-20270101/managed_components/espressif__cjson/cJSON",
+    "-c",
+    "/Users/dojo/Developer/orbit-return-firmware-integration-20270101/main/provisions_timer_snapshot.cc",
+    "-o",
+    "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-compatibility-repair-20270101/timer-after.o"
+  ],
+  "shopping_exact_condition_exit": 0,
+  "shopping_command": [
+    "/Users/dojo/.espressif/tools/xtensa-esp-elf/esp-15.2.0_20251204/xtensa-esp-elf/bin/xtensa-esp32s3-elf-g++",
+    "-std=c++17",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-c",
+    "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-compatibility-repair-20270101/shopping-condition-after.cc",
+    "-o",
+    "/Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-compatibility-repair-20270101/shopping-after.o"
+  ],
+  "warnings_errors_unchanged": true,
+  "changes": "Explicit empty snapshot aggregate member; unsigned cast before focus+1comparison, preserving nonnegativeuint8_t semantics",
+  "source_hashes": {
+    "main/provisions_timer_snapshot.cc": "4f83aaf618bdf9b523f71b1054906f866d5230f9aeb5bf5f9b6081365c8b3108",
+    "main/provisions_dictation_application.cc": "baaf23cacb17b2acaf7d743e27fe27fa72d048cdca2490370aea280c4c292b52"
+  },
+  "formatter": "clang-format21.1.8 touched-linecheckPASS;18.1.8 cannot parse existingExceptShortType and made no sourcechanges",
+  "validation_scope": "Compile-only GCC warning reproductions; no object executed/package/device output; fullnative suite owned by cleanup_review"
+}

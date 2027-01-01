@@ -352,7 +352,7 @@ void Application::ServiceDictation() {
             if (g_shopping_focus_since_us == 0)
                 g_shopping_focus_since_us = now;
             if (now - g_shopping_focus_since_us >= 1100000 &&
-                g_shopping_focus + 1 < shopping_list_items_.size()) {
+                static_cast<size_t>(g_shopping_focus) + 1 < shopping_list_items_.size()) {
                 g_shopping_focus = static_cast<uint8_t>(g_shopping_focus + 1);
                 g_shopping_focus_since_us = now;
                 PaintOrbitView();

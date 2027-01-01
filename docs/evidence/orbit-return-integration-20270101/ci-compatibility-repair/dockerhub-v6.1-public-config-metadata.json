@@ -1,0 +1,24 @@
+{
+  "image_manifest_digest": "sha256:f81b6e077e6af93c312181cd7d4e7936cfbafc5c7f77cbacba8fdd34994f218a",
+  "config_digest": "sha256:1001c0c42918725dcdacfbcfdaa17cbf95370f2d15359e402b99d0a6237cb99c",
+  "architecture": "amd64",
+  "os": "linux",
+  "labels": {
+    "org.opencontainers.image.version": "24.04"
+  },
+  "idf_env": [
+    "IDF_PATH=/opt/esp/idf",
+    "IDF_TOOLS_PATH=/opt/esp",
+    "IDF_GITHUB_ASSETS=",
+    "IDF_PYTHON_CHECK_CONSTRAINTS=no",
+    "IDF_CCACHE_ENABLE=1"
+  ],
+  "idf_history": [
+    "ARG IDF_CLONE_BRANCH_OR_TAG=v6.1",
+    "ARG IDF_CLONE_SHALLOW=",
+    "RUN |9 DEBIAN_FRONTEND=noninteractive IDF_INSTALL_TARGETS=all IDF_CLONE_URL=https://github.com/espressif/esp-idf.git IDF_CLONE_BRANCH_OR_TAG=v6.1 IDF_CHECKOUT_REF= IDF_CLONE_SHALLOW= IDF_CLONE_SHALLOW_DEPTH=1 IDF_GITHUB_ASSETS= PIP_INDEX_URL= /bin/sh -c echo IDF_CHECKOUT_REF=$IDF_CHECKOUT_REF IDF_CLONE_BRANCH_OR_TAG=$IDF_CLONE_BRANCH_OR_TAG &&     git clone --recursive       ${IDF_CLONE_SHALLOW:+--depth=${IDF_CLONE_SHALLOW_DEPTH} --shallow-submodules}       ${IDF_CLONE_BRANCH_OR_TAG:+-b $IDF_CLONE_BRANCH_OR_TAG}       $IDF_CLONE_URL $IDF_PATH &&     git config --system --add safe.directory $IDF_PATH &&     if [ -n \"$IDF_CHECKOUT_REF\" ]; then       cd $IDF_PATH &&       if [ -n \"$IDF_CLONE_SHALLOW\" ]; then         git fetch origin --depth=${IDF_CLONE_SHALLOW_DEPTH} --recurse-submodules ${IDF_CHECKOUT_REF};       fi &&       git checkout $IDF_CHECKOUT_REF &&       git submodule update --init --recursive;     fi # buildkit",
+    "RUN |9 DEBIAN_FRONTEND=noninteractive IDF_INSTALL_TARGETS=all IDF_CLONE_URL=https://github.com/espressif/esp-idf.git IDF_CLONE_BRANCH_OR_TAG=v6.1 IDF_CHECKOUT_REF= IDF_CLONE_SHALLOW= IDF_CLONE_SHALLOW_DEPTH=1 IDF_GITHUB_ASSETS= PIP_INDEX_URL= /bin/sh -c :   && update-ca-certificates --fresh   && $IDF_PATH/tools/idf_tools.py --non-interactive install required --targets=${IDF_INSTALL_TARGETS}   && $IDF_PATH/tools/idf_tools.py --non-interactive install qemu* --targets=${IDF_INSTALL_TARGETS}   && $IDF_PATH/tools/idf_tools.py --non-interactive install cmake   && $IDF_PATH/tools/idf_tools.py --non-interactive install-python-env   && rm -rf $IDF_TOOLS_PATH/dist   && : # buildkit",
+    "RUN |9 DEBIAN_FRONTEND=noninteractive IDF_INSTALL_TARGETS=all IDF_CLONE_URL=https://github.com/espressif/esp-idf.git IDF_CLONE_BRANCH_OR_TAG=v6.1 IDF_CHECKOUT_REF= IDF_CLONE_SHALLOW= IDF_CLONE_SHALLOW_DEPTH=1 IDF_GITHUB_ASSETS= PIP_INDEX_URL= /bin/sh -c echo 'alias get_idf=\". /opt/esp/idf/export.sh\"' >> /root/.bashrc # buildkit",
+    "RUN |9 DEBIAN_FRONTEND=noninteractive IDF_INSTALL_TARGETS=all IDF_CLONE_URL=https://github.com/espressif/esp-idf.git IDF_CLONE_BRANCH_OR_TAG=v6.1 IDF_CHECKOUT_REF= IDF_CLONE_SHALLOW= IDF_CLONE_SHALLOW_DEPTH=1 IDF_GITHUB_ASSETS= PIP_INDEX_URL= /bin/sh -c chmod +x /opt/esp/entrypoint.sh # buildkit"
+  ]
+}

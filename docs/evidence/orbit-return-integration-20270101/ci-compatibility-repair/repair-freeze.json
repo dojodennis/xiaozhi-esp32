@@ -1,0 +1,105 @@
+{
+  "task_id": "OS-07-RETURN-01",
+  "recorded_at_utc": "2027-01-01T08:36:08.975294+00:00",
+  "status": "FROZEN_TEN_FILE_CI_COMPATIBILITY_REPAIR_PENDING_ROOT_FINAL_REVIEW",
+  "parent": "af78b11841ec7890e8f4e224166d9a3868ebe8c6",
+  "files": [
+    ".github/workflows/build.yml",
+    "main/provisions_dictation_application.cc",
+    "main/provisions_timer_snapshot.cc",
+    "scripts/tests/test_orbit_service_review.py",
+    "scripts/tests/test_provisions_activation_and_status.py",
+    "scripts/tests/test_provisions_local_capture_integration_review.py",
+    "scripts/tests/test_provisions_reconnect_policy.py",
+    "scripts/tests/test_provisions_voice_outbox_esp_review.py",
+    "scripts/tests/test_provisions_voice_recorder_review.py",
+    "scripts/tests/test_provisions_voice_recording_review.py"
+  ],
+  "manifest_sha256": "097a67e471b44d810d5b11e0928a49835a98513ba3cbd79fb9bb59fff56cacad",
+  "patch_sha256": "7324abe85db68e5835f9546eb0c16a1eeee38f6c0d731e088fed0825f081dc7e",
+  "ownership": {
+    "orbit_firmware": [
+      ".github/workflows/build.yml",
+      "main/provisions_timer_snapshot.cc",
+      "main/provisions_dictation_application.cc"
+    ],
+    "cleanup_review": [
+      "scripts/tests/test_orbit_service_review.py",
+      "scripts/tests/test_provisions_activation_and_status.py",
+      "scripts/tests/test_provisions_local_capture_integration_review.py",
+      "scripts/tests/test_provisions_reconnect_policy.py",
+      "scripts/tests/test_provisions_voice_outbox_esp_review.py",
+      "scripts/tests/test_provisions_voice_recorder_review.py",
+      "scripts/tests/test_provisions_voice_recording_review.py"
+    ]
+  },
+  "scope": "Only actual CI compiler/harness portability findings and movingSDK API incompatibility; no product feature changes",
+  "production_corrections": "Explicit empty snapshot aggregate member; unsignedindex comparison for uint8focus. Both semantically equivalent and reproduced withactualGCC15.2warningfailure before and warningclean after. Formatting21.1.8touchedlinePASS.",
+  "sdk_pin": {
+    "image": "espressif/idf:v6.1@sha256:81893c71bb5e570088901f21def8684c25cd2a9020281bd01b843a7655edb18c",
+    "asserted_source_commit": "fff9895c82d744c7237be8847347bdd1b07c6643",
+    "baseline_proposal": "../ci-idf61-watch-20270101/sdk-baseline-proposal.json",
+    "baseline_proposal_sha256": "1052ab77e8b4280717b9b4689c8d2049e06a266e017a2db8adda837b5eccb2fb",
+    "actual_container_execution": "Not performed locally; nextCI job checksactualSDKHEADbeforebuild",
+    "unchanged": "178default IDF6.0.2variants plus2 IDF6.1 ESP32-S31jobs; no UART/modem bump ormanagedsourceedit"
+  },
+  "validation": {
+    "combined_full": {
+      "result": "/Users/dojo/Documents/dojo_12course/recovery/os07-return-20261023/firmware/integration-20270101/harness-portability-contribution/full-host-tests-result.json",
+      "result_sha256": "946cb21725b86a0837bf69f1bf1142b6e537efb2d6ba6f90198a4a63d2505f8a",
+      "raw_log_sha256": "a5107aeb419855edd8215bb80f57661cb13516da29b496063dface4f63cb6684",
+      "tests": 408,
+      "passed": 408,
+      "seconds": 123.496,
+      "wrapper_seconds": 123.703,
+      "network_outbound": "OSdenied",
+      "tracked_main_scripts_before_after": 1750,
+      "all_tracked_inputs_unchanged": true,
+      "runner_owner": "cleanup_review contribution, coordinatedsinglefullrun"
+    },
+    "independent_affected": "orbit_gateway45/45PASS57.447s withall10hashesstable",
+    "contributor_affected": "cleanup_review42/42PASS",
+    "gcc_warning_checks": "ActualtimerTU and exacttypedproductioncomparison FAILbefore/PASSafter atsameWall/Wextra/Werror",
+    "canonical_ring_compile": {
+      "task_id": "OS-07-RETURN-01",
+      "finished_at_utc": "2027-01-01T08:35:04.264154+00:00",
+      "scope": "Existing canonical unsignedRing profile incrementalELF-only compatibilitycompile aftertwoone-lineproductionwarningrepairs",
+      "exit_code": 0,
+      "seconds": 15.843,
+      "command": [
+        "/bin/bash",
+        "-c",
+        "source /Users/dojo/esp/esp-idf/export.sh > /Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-compatibility-repair-20270101/compile-export.log 2>&1 && ninja -j2 -C build xiaozhi.elf"
+      ],
+      "configuration_and_public_lock_unchanged": true,
+      "input_sha256": {
+        "sdkconfig": "b49e75dd37b20f828ca767849f44578c4dc37ad5fa7b5cfce6f71ae7358698db",
+        "dependencies.lock": "2d3d397a284462184e4711ca023db7d9a5030eaa67696aae3d78f1c6541c5386",
+        "main/boards/m5stack/stopwatch/capture_profile.json": "a84eebef2d8da3321efaa78f6475d52a25d8f9afe814c0873ff9483cba166eae"
+      },
+      "signing_disabled": true,
+      "no_bin_merged_package_created": true,
+      "elf_sha256": "bf2c30beff290f716273d6b8ced12270cf8c4c21bebb7f03ae83138ff3fbba13",
+      "artifact_limit": "Currentdirty-source compile evidence only, not exactcommitted release artifact; no package/sign/install/device"
+    },
+    "whitespace": "git diff --checkPASS",
+    "not_performed": "No localSDK6.1imageexecution/fulltargetbuild; actualnextGitHubCIrequired"
+  },
+  "preserved_failures": {
+    "actual_run": "https://github.com/dojodennis/xiaozhi-esp32/actions/runs/53112397346",
+    "idf61_jobs": "BothfailedlegacyGDMAAPI under movingv6.1.1-1293-g4e84ea1223f, rawgziphashreceipts in siblingci-idf61-watch-20270101",
+    "prepare": "Original40816fail+5errors fullrawlog retained bycleanupowner; no failure erased"
+  },
+  "unchanged_controls": [
+    "Werror",
+    "ASan/UBSan",
+    "Alltests/assertions",
+    "Defaultbuildprofiles/IDF6.0.2images",
+    "Matrixvariants",
+    "Contents:read permissions",
+    "Hostbootstrap dependencies",
+    "Release/sign/install/device gates"
+  ],
+  "head_not_moved": true,
+  "publication_gate": "No checkpoint/push until rootready after exactcombinedindependentreview; actualCI onnewhead thenmainintegrationgate"
+}

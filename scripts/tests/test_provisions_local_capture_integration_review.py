@@ -727,6 +727,7 @@ int main(){
 #include <cassert>
 #include <functional>
 #include <memory>
+#include <string>
 #include <string_view>
 #define CONFIG_PROVISIONS_LOCAL_CAPTURE 1
 #define CONFIG_PROVISIONS_GATEWAY_REQUIRED 1

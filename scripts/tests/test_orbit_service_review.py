@@ -121,6 +121,7 @@ int main(int argc,char** argv){
 
 APP_STUB = r'''
 #include <atomic>
+#include <cstring>
 #include <functional>
 #define ESP_LOGI(...) ((void)0)
 [[maybe_unused]] static constexpr char kServiceTag[]="OrbitService";

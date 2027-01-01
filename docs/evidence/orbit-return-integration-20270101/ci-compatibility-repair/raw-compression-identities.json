@@ -1,0 +1,22 @@
+{
+  "repair.patch.gz": {
+    "raw_sha256": "7324abe85db68e5835f9546eb0c16a1eeee38f6c0d731e088fed0825f081dc7e",
+    "raw_bytes": 11511
+  },
+  "timer-gcc-before.log.gz": {
+    "raw_sha256": "bfc377f54ce7f08291cd1ffe663e4a3a5750db11b8f31f66e06c9a46e039c413",
+    "raw_bytes": 677
+  },
+  "shopping-gcc-before.log.gz": {
+    "raw_sha256": "7687ae33f565b53f6b87a17168020cc01d94599abc392f8789c9d862a5cbdb99",
+    "raw_bytes": 752
+  },
+  "representative-compile-after.log.gz": {
+    "raw_sha256": "093f052659f90e6c2de2a0c28f4e0d12eadc9ffa2d0121eb4fc4a287959cc6e4",
+    "raw_bytes": 22128
+  },
+  "failed-prepare-job164469046945.log.gz": {
+    "raw_sha256": "f512daa76b3158cddd8635129540bf08be6e4eacd5adb20c6301b67e94e0e653",
+    "raw_bytes": 205107
+  }
+}

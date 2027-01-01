@@ -51,18 +51,20 @@ void continuous_cases() {
     append(7);for(unsigned i=0;i<1000;++i)append(160);
     assert(fed==160007&&core.IsRecording(1)&&!core.IsCapped(1));
     VoiceRecording::Work work;assert(core.Take(work)&&work.samples==160000);
-    for(size_t i=0;i<work.samples;++i)assert(work.pcm[i]==i%30000);
+    for(size_t i=0;i<work.samples;++i)assert(work.pcm[i]==int16_t(i%30000));
     assert(work.capture.request_id==segment(0).request_id);
     append(160);assert(!core.NeedsContinuation(1));done(core,work);
     assert(core.NeedsContinuation(1)&&core.ArmContinuation(1,segment(2)));
-    for(unsigned i=0;i<998;++i)append(160);append(153);
+    for(unsigned i=0;i<998;++i)append(160);
+    append(153);
     assert(fed==320000&&core.IsRecording(1));assert(core.Take(work)&&work.samples==160000);
     assert(work.capture.chunk_sequence==1&&work.capture.captured_unix_ms==110000);
-    for(size_t i=0;i<work.samples;++i)assert(work.pcm[i]==(160000+i)%30000);
+    for(size_t i=0;i<work.samples;++i)assert(work.pcm[i]==int16_t((160000+i)%30000));
     done(core,work);
     append(160);core.Release(1);assert(!core.IsRecording(1));
     assert(core.Take(work)&&work.samples==160&&work.capture.chunk_sequence==2);
-    for(size_t i=0;i<work.samples;++i)assert(work.pcm[i]==(320000+i)%30000);done(core,work);
+    for(size_t i=0;i<work.samples;++i)assert(work.pcm[i]==int16_t((320000+i)%30000));
+    done(core,work);
     storage.guards();
     // An unconsumed prepared ordinal has no samples and may be cancelled on
     // Stop; the live ordinal stays intact. No prepared buffer means a hard cap.
@@ -132,7 +134,8 @@ int main() {
     for(size_t i=0;i<160;i++){channels[i*2]=int16_t(i-80);channels[i*2+1]=30000;}
     assert(pair.Begin(1,context(),0));assert(pair.Append(1,channels.data(),160,2));pair.Release(1);
     assert(pair.Take(first) && !first.failed);
-    for(size_t i=0;i<160;i++)assert(first.pcm[i]==int16_t(i-80));done(pair,first);
+    for(size_t i=0;i<160;i++)assert(first.pcm[i]==int16_t(i-80));
+    done(pair,first);
     assert(pair.Begin(2,context(),0));pair.Release(2);assert(pair.Take(first)&&first.failed&&first.samples==0);done(pair,first);
 
     // Context and capacity validation never publishes a partially initialized work item.

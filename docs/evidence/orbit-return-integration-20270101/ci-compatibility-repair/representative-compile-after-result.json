@@ -1,0 +1,22 @@
+{
+  "task_id": "OS-07-RETURN-01",
+  "finished_at_utc": "2027-01-01T08:35:04.264154+00:00",
+  "scope": "Existing canonical unsignedRing profile incrementalELF-only compatibilitycompile aftertwoone-lineproductionwarningrepairs",
+  "exit_code": 0,
+  "seconds": 15.843,
+  "command": [
+    "/bin/bash",
+    "-c",
+    "source /Users/dojo/esp/esp-idf/export.sh > /Users/dojo/Documents/dojo_12course/recovery/os07-return-firmware-integration-20270101/ci-compatibility-repair-20270101/compile-export.log 2>&1 && ninja -j2 -C build xiaozhi.elf"
+  ],
+  "configuration_and_public_lock_unchanged": true,
+  "input_sha256": {
+    "sdkconfig": "b49e75dd37b20f828ca767849f44578c4dc37ad5fa7b5cfce6f71ae7358698db",
+    "dependencies.lock": "2d3d397a284462184e4711ca023db7d9a5030eaa67696aae3d78f1c6541c5386",
+    "main/boards/m5stack/stopwatch/capture_profile.json": "a84eebef2d8da3321efaa78f6475d52a25d8f9afe814c0873ff9483cba166eae"
+  },
+  "signing_disabled": true,
+  "no_bin_merged_package_created": true,
+  "elf_sha256": "bf2c30beff290f716273d6b8ced12270cf8c4c21bebb7f03ae83138ff3fbba13",
+  "artifact_limit": "Currentdirty-source compile evidence only, not exactcommitted release artifact; no package/sign/install/device"
+}
