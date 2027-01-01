@@ -1,5 +1,21 @@
 # StopWatch
 
+## Integrated capture controls
+
+Yellow records outside the menu; blue opens the List, Timers, Notes and Stock
+menu. A short released Two-button chord opens the guarded Chef / Service choice.
+Choose Service to connect to the approved shift; choosing Chef completes only
+after the authenticated gateway acknowledgement. Open or unsynced recordings
+refuse a role change. Holding the two-button chord for 0.6 seconds locks or
+unlocks the glass; a chord suppresses stray Talk capture during its 150 ms window.
+On the unlocked menu, a five-second yellow hold opens Wi-Fi setup. These source
+controls do not establish a new installed version or physical acceptance.
+
+| Gesture | Effect |
+| --- | --- |
+| Talk + blue together, then release | Open the guarded Chef / Service choice |
+| Talk + blue held for 0.6 seconds | Lock or unlock the glass |
+
 ## Orbit crest bench test
 
 The Provisions-only face uses the supplied crest at rest, tight input-reactive

@@ -1,0 +1,18 @@
+{
+  "task_id": "OS-07-RETURN-01",
+  "full_staged_diff_check_exit": 2,
+  "violations_by_file": {
+    "components/esp-wifi-connect/CMakeLists.txt": 1,
+    "components/esp-wifi-connect/assets/wifi_configuration.html": 33,
+    "components/esp-wifi-connect/assets/wifi_configuration_done.html": 1,
+    "components/esp-wifi-connect/include/wifi_station.h": 1,
+    "components/esp-wifi-connect/wifi_station.cc": 15
+  },
+  "all_flagged_files_exact_reviewed_source": {
+    "components/esp-wifi-connect/CMakeLists.txt": true,
+    "components/esp-wifi-connect/assets/wifi_configuration.html": true,
+    "components/esp-wifi-connect/assets/wifi_configuration_done.html": true,
+    "components/esp-wifi-connect/include/wifi_station.h": true,
+    "components/esp-wifi-connect/wifi_station.cc": true
+  }
+}

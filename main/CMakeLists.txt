@@ -901,9 +901,11 @@ if(PROVISIONS_STOPWATCH_PROFILE)
     if(CONFIG_PROVISIONS_LOCAL_CAPTURE)
         list(APPEND SOURCES "provisions_voice_recording.cc" "provisions_voice_recorder.cc"
             "provisions_dictation.cc" "provisions_dictation_store.cc" "provisions_dictation_recorder.cc"
-            "provisions_dictation_application.cc"
+            "provisions_dictation_application.cc" "provisions_service_application.cc" "provisions_service_review.cc"
             "provisions_voice_wire.cc" "protocols/provisions_websocket.cc"
-            "provisions_timers.cc" "provisions_timer_store.cc" "provisions_timer_player.cc")
+            "provisions_timers.cc" "provisions_timer_store.cc" "provisions_timer_player.cc"
+            "provisions_timer_dial_link.cc" "provisions_timer_dismissal.cc"
+            "provisions_hardware_facts.cc")
     endif()
 endif()
 
@@ -1115,7 +1117,8 @@ if(CONFIG_PROVISIONS_LOCAL_CAPTURE)
     list(APPEND MAIN_PRIV_REQUIRES_EXTRA tcp_transport)
     set(PROVISIONS_FEEDBACK_SOUNDS
         "assets/provisions/saved_on_orbit.ogg"
-        "assets/provisions/could_not_save.ogg")
+        "assets/provisions/could_not_save.ogg"
+        "assets/provisions/alarm.ogg")
 endif()
 if(BOARD_TYPE STREQUAL "m5stack-stick-s3")
     list(APPEND MAIN_PRIV_REQUIRES_EXTRA

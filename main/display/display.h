@@ -41,8 +41,14 @@ public:
     virtual void SetChatMessage(const char* role, const char* content);
     virtual void ClearChatMessages();
     virtual void SetTimerText(const std::string& text) {}
+    // Quiet the alarm's own output (motor) without settling the timer, so a
+    // hands-free listening window is not recorded through a buzzing case.
+    virtual void PauseTimerAlarmOutput(bool paused) {}
     virtual void SetDictationScreen(bool visible, const std::string& status,
                                     const std::string& action) {}
+    virtual void ShowLocalCaptureReceipt(int duration_ms = 1800) {
+        ShowNotification("Recorded on Orbit", duration_ms);
+    }
     virtual void SetTheme(Theme* theme);
     virtual Theme* GetTheme() { return current_theme_; }
     virtual void UpdateStatusBar(bool update_all = false);
@@ -68,17 +74,54 @@ protected:
     virtual void Unlock() = 0;
 };
 
+// Board hook: stopwatch implements this. Not a Display virtual — adding a
+// vtable slot without rebuilding every display TU panics on connect.
+void ProvisionsShowTimerFace();
+bool ProvisionsTimerFaceShowing();
+// `caption` is the small face word ("List" / "Notes") above the lines; nullptr
+// or "" draws none.
+void ProvisionsShowShoppingFocus(const std::string& above, const std::string& focus,
+                                 const std::string& below, const char* caption = nullptr);
+// Menu page: a timer ring or a list mark, swiped between. Not a Display
+// virtual — a new vtable slot panics on connect.
+void ProvisionsShowOrbitMenu(uint8_t page);
+void ProvisionsShowOrbitServicePair(const std::string& payload);
+enum class ProvisionsServicePhase {
+    Ready,
+    Preparing,
+    Recording,
+    Processing,
+    Received,
+    Saving,
+    Saved,
+    Lost,
+    Connecting
+};
+bool ProvisionsShowOrbitService(ProvisionsServicePhase phase, const std::string& status,
+                                const std::string& body, const std::string& help);
+void ProvisionsShowOrbitWifiSetup(const std::string& payload);
+void ProvisionsHideOrbitWifiSetup();
+// Drop the spoken confirmation ("timer set" / reply hold) so a swipe or a
+// new timer can show the face underneath it.
+void ProvisionsDismissSpokenFace();
+
 class DisplayLockGuard {
 public:
     DisplayLockGuard(Display* display) : display_(display) {
-        if (!display_->Lock(30000)) {
+        locked_ = display_->Lock(30000);
+        if (!locked_) {
             ESP_LOGE("Display", "Failed to lock display");
         }
     }
-    ~DisplayLockGuard() { display_->Unlock(); }
+    ~DisplayLockGuard() {
+        if (locked_)
+            display_->Unlock();
+    }
+    bool locked() const { return locked_; }
 
 private:
     Display* display_;
+    bool locked_ = false;
 };
 
 class NoDisplay : public Display {

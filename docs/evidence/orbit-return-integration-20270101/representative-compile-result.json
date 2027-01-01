@@ -1,0 +1,28 @@
+{
+  "task_id": "OS-07-RETURN-01",
+  "started_at_utc": "2027-01-01T07:25:35.324755+00:00",
+  "scope": "Representative compile/link only; no bin/merge/zip/sign/device target requested",
+  "profile_sha256": "a84eebef2d8da3321efaa78f6475d52a25d8f9afe814c0873ff9483cba166eae",
+  "outbound_network_denied": false,
+  "network_scope": "Root-authorized ordinary public component metadata/dependency resolution only",
+  "build_py_byte_exact_current_main": true,
+  "generated_sdkconfig_sha256": "b49e75dd37b20f828ca767849f44578c4dc37ad5fa7b5cfce6f71ae7358698db",
+  "generated_lock_sha256": "2d3d397a284462184e4711ca023db7d9a5030eaa67696aae3d78f1c6541c5386",
+  "build_signing_disabled": true,
+  "generation_command": [
+    "ninja",
+    "-C",
+    "build",
+    "lang_header"
+  ],
+  "compile_command": [
+    "ninja",
+    "-C",
+    "build",
+    "xiaozhi.elf"
+  ],
+  "compile_exit_code": 0,
+  "elf_sha256": "e5e2cafd5bbb61c6bf7dc75f1a5dc6145edab5f214ec7c183cb5aa163ddf052b",
+  "wrapper_exit_code": 0,
+  "seconds": 36.657
+}

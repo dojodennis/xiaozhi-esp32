@@ -82,11 +82,18 @@ public:
     virtual Camera* GetCamera();
     virtual NetworkInterface* GetNetwork() = 0;
     virtual void StartNetwork() = 0;
+    // Optional bounded Wi-Fi provisioning. Callbacks may originate on a worker.
+    virtual bool StartWifiSetup(std::function<void(std::string)> ready,
+                                std::function<void(bool)> finished) {
+        return false;
+    }
+    virtual void CancelWifiSetup() {}
     virtual void SetNetworkEventCallback(NetworkEventCallback callback) { (void)callback; }
     virtual const char* GetNetworkStateIcon() = 0;
     virtual bool GetBatteryLevel(int &level, bool& charging, bool& discharging);
     virtual std::string GetSystemInfoJson();
     virtual void SetPowerSaveLevel(PowerSaveLevel level) = 0;
+    virtual void PulseLocalCaptureHaptic(uint32_t duration_ms) { (void)duration_ms; }
     virtual std::string GetBoardJson() = 0;
     virtual std::string GetDeviceStatusJson() = 0;
 };

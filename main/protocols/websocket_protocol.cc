@@ -1,3 +1,4 @@
+#include "provisions_hardware_facts.h"
 #include "websocket_protocol.h"
 #include "application.h"
 #include "board.h"
@@ -14,6 +15,8 @@
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
 #include "provisions_timers.h"
 #include "provisions_voice_wire.h"
+bool ProvisionsListenShopping() __attribute__((weak));
+bool ProvisionsListenShopping() { return false; }
 #endif
 
 #include <esp_log.h>
@@ -215,6 +218,7 @@ void WebsocketProtocol::CloseAudioChannel(bool send_goodbye) {
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
     timers_enabled_.store(false);
     dictation_enabled_.store(false);
+    service_review_enabled_.store(false);
 #endif
     connection_generation_.fetch_add(1);
     if (gateway_hello_pending_.exchange(false)) {
@@ -270,6 +274,7 @@ bool WebsocketProtocol::OpenAudioChannel() {
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
         timers_enabled_.store(false);
         dictation_enabled_.store(false);
+        service_review_enabled_.store(false);
 #endif
         capture_enabled_.store(false);
     }
@@ -289,6 +294,10 @@ bool WebsocketProtocol::OpenAudioChannelImpl() {
 #endif
 #if CONFIG_PROVISIONS_GATEWAY_REQUIRED
     std::string url = ProvisionsEndpointPolicy::WebsocketUrl();
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+    if (Application::GetInstance().IsOrbitService())
+        url = ProvisionsEndpointPolicy::ServiceWebsocketUrl();
+#endif
     Settings provisions_settings("provisions", false);
     std::string token = provisions_settings.GetString("device_token");
     version_ = 1;
@@ -298,6 +307,7 @@ bool WebsocketProtocol::OpenAudioChannelImpl() {
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
     timers_enabled_.store(false);
     dictation_enabled_.store(false);
+    service_review_enabled_.store(false);
 #endif
     gateway_hello_pending_.store(false);
     last_gateway_activity_us_.store(0);
@@ -447,6 +457,7 @@ bool WebsocketProtocol::OpenAudioChannelImpl() {
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
                 timers_enabled_.store(false);
                 dictation_enabled_.store(false);
+                service_review_enabled_.store(false);
 #endif
                 ESP_LOGE(TAG, "Rejecting gateway JSON containing an embedded NUL");
                 SetError("Invalid gateway message");
@@ -475,6 +486,7 @@ bool WebsocketProtocol::OpenAudioChannelImpl() {
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
                 timers_enabled_.store(false);
                 dictation_enabled_.store(false);
+                service_review_enabled_.store(false);
 #endif
                 ESP_LOGE(TAG, "Rejecting malformed gateway JSON");
                 SetError("Invalid gateway message");
@@ -499,6 +511,7 @@ bool WebsocketProtocol::OpenAudioChannelImpl() {
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
                         timers_enabled_.store(false);
                         dictation_enabled_.store(false);
+                        service_review_enabled_.store(false);
 #endif
                         SetError("Unexpected gateway hello");
                         cJSON_Delete(root);
@@ -526,8 +539,14 @@ bool WebsocketProtocol::OpenAudioChannelImpl() {
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
                         timers_enabled_.store(false);
                         dictation_enabled_.store(false);
+                        service_review_enabled_.store(false);
 #endif
                         SetError("Invalid gateway message session");
+                        cJSON_Delete(root);
+                        return;
+                    }
+                    if (strcmp(type->valuestring, "dojo_service") == 0 && len >= 8192) {
+                        RejectServerHello("Oversized Dojo service response");
                         cJSON_Delete(root);
                         return;
                     }
@@ -537,6 +556,7 @@ bool WebsocketProtocol::OpenAudioChannelImpl() {
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
                             timers_enabled_.store(false);
                             dictation_enabled_.store(false);
+                            service_review_enabled_.store(false);
 #endif
                             SetError("Invalid gateway pong");
                             cJSON_Delete(root);
@@ -560,6 +580,7 @@ bool WebsocketProtocol::OpenAudioChannelImpl() {
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
                 timers_enabled_.store(false);
                 dictation_enabled_.store(false);
+                service_review_enabled_.store(false);
 #endif
                 ESP_LOGE(TAG, "Rejecting gateway message without a type");
                 SetError("Invalid gateway message");
@@ -592,6 +613,7 @@ bool WebsocketProtocol::OpenAudioChannelImpl() {
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
         timers_enabled_.store(false);
         dictation_enabled_.store(false);
+        service_review_enabled_.store(false);
 #endif
         if (gateway_hello_pending_.exchange(false)) {
             SetError(Lang::Strings::SERVER_NOT_CONNECTED);
@@ -685,6 +707,10 @@ std::string WebsocketProtocol::GetHelloMessage() {
     cJSON_AddBoolToObject(features, "timers_v1", true);
     cJSON_AddBoolToObject(features, "timer_claim_recovery_v1", true);
     cJSON_AddBoolToObject(features, "dictation_v1", true);
+    if (Application::GetInstance().IsOrbitService()) {
+        cJSON_AddBoolToObject(features, "dojo_general_v2", true);
+        cJSON_AddBoolToObject(features, "dojo_transcript_v1", true);
+    }
 #if CONFIG_PROVISIONS_OUTPUT_FENCE_V1
     const auto runtime = std::atomic_load(&output_fence_runtime_);
     if (runtime && std::atomic_load(&voice_closure_handler_)) {
@@ -710,6 +736,21 @@ std::string WebsocketProtocol::GetHelloMessage() {
     cJSON_AddBoolToObject(features, "mcp", true);
 #endif
     cJSON_AddItemToObject(root, "features", features);
+#if CONFIG_PROVISIONS_GATEWAY_REQUIRED
+    {
+        const auto touch = provisions::hardware::TouchProbe();
+        const int mic_ready = provisions::hardware::MicReadyMs();
+        if (!touch.empty() || mic_ready >= 0) {
+            cJSON* facts = cJSON_AddObjectToObject(root, "hardware");
+            if (facts != nullptr) {
+                if (!touch.empty())
+                    cJSON_AddStringToObject(facts, "touch", touch.c_str());
+                if (mic_ready >= 0)
+                    cJSON_AddNumberToObject(facts, "mic_ready_ms", mic_ready);
+            }
+        }
+    }
+#endif
     AddTextFontCapabilities(root);
     cJSON_AddStringToObject(root, "transport", "websocket");
     cJSON* audio_params = cJSON_CreateObject();
@@ -736,9 +777,13 @@ void WebsocketProtocol::ParseServerHello(const cJSON* root) {
     }
 
 #if CONFIG_PROVISIONS_GATEWAY_REQUIRED
-    if (ParseLiteServerHello(root)) {
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+    if (!Application::GetInstance().IsOrbitService() && ParseLiteServerHello(root))
         return;
-    }
+#else
+    if (ParseLiteServerHello(root))
+        return;
+#endif
     auto version = cJSON_GetObjectItem(root, "version");
     auto provisions = cJSON_GetObjectItem(root, "provisions");
     auto authenticated =
@@ -783,6 +828,73 @@ void WebsocketProtocol::ParseServerHello(const cJSON* root) {
     server_sample_rate_ = sample_rate->valueint;
     server_frame_duration_ = frame_duration->valueint;
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
+    const auto service = cJSON_GetObjectItemCaseSensitive(provisions, "dojo_service");
+    const auto service_state = cJSON_GetObjectItemCaseSensitive(service, "state");
+    if (Application::GetInstance().IsOrbitService()) {
+        if (!cJSON_IsObject(service) || !cJSON_IsString(service_state)) {
+            RejectServerHello("Dojo Service unavailable");
+            return;
+        }
+        if (strcmp(service_state->valuestring, "pairing") == 0) {
+            auto code = cJSON_GetObjectItemCaseSensitive(service, "code");
+            if (!cJSON_IsString(code) || strlen(code->valuestring) != 43 ||
+                strspn(code->valuestring, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") != 43) {
+                RejectServerHello("Invalid Dojo approval code");
+                return;
+            }
+            capture_enabled_.store(false);
+            dictation_enabled_.store(false);
+            service_review_enabled_.store(false);
+            timers_enabled_.store(false);
+            gateway_authenticated_.store(true);
+            gateway_hello_pending_.store(false);
+            last_gateway_activity_us_.store(esp_timer_get_time());
+            Application::GetInstance().OrbitServiceFrame("pairing", code->valuestring);
+            xEventGroupSetBits(event_group_handle_, WEBSOCKET_PROTOCOL_SERVER_HELLO_EVENT);
+            return;
+        }
+        auto table = cJSON_GetObjectItemCaseSensitive(service, "table");
+        const auto scope = cJSON_GetObjectItemCaseSensitive(service, "scope");
+        const auto version = cJSON_GetObjectItemCaseSensitive(service, "protocol_version");
+        const bool general = cJSON_IsString(scope) && strcmp(scope->valuestring, "shift") == 0 &&
+                             cJSON_IsNumber(version) && version->valuedouble == 2 && !table;
+        const bool legacy = !scope && cJSON_IsString(table) && strlen(table->valuestring) > 0 &&
+                            strlen(table->valuestring) <= 10;
+        if ((strcmp(service_state->valuestring, "ready") != 0 && strcmp(service_state->valuestring, "recovery") != 0) ||
+            (!general && !legacy)) {
+            RejectServerHello("Invalid Dojo recording context");
+            return;
+        }
+        for (const auto* key :
+             {"state", "scope", "protocol_version", "transcript_protocol_version", "binding_id"}) {
+            unsigned count = 0;
+            for (auto* item = service->child; item; item = item->next)
+                if (item->string && strcmp(item->string, key) == 0)
+                    ++count;
+            if (count > 1) {
+                RejectServerHello("Ambiguous Dojo transcript context");
+                return;
+            }
+        }
+        const auto transcript_version =
+            cJSON_GetObjectItemCaseSensitive(service, "transcript_protocol_version");
+        if (transcript_version) {
+            provisions::VoiceId binding;
+            const auto binding_value = cJSON_GetObjectItemCaseSensitive(service, "binding_id");
+            if (!general || !cJSON_IsNumber(transcript_version) ||
+                transcript_version->valuedouble != 1 || !cJSON_IsString(binding_value) ||
+                !provisions::ParseVoiceId(binding_value->valuestring, binding)) {
+                RejectServerHello("Invalid Dojo transcript context");
+                return;
+            }
+            std::lock_guard<std::mutex> lock(capture_context_mutex_);
+            service_review_binding_ = binding;
+            service_review_enabled_.store(true);
+        }
+    } else if (service) {
+        RejectServerHello("Unexpected Dojo context");
+        return;
+    }
     unsigned timer_flags = 0, recovery_flags = 0, dictation_flags = 0;
     const cJSON* feature;
     cJSON_ArrayForEach (feature, provisions) {
@@ -807,10 +919,22 @@ void WebsocketProtocol::ParseServerHello(const cJSON* root) {
         RejectServerHello("Local capture is unavailable at this gateway");
         return;
     }
+    if (service_review_enabled_.load() && context.conversation_id != service_review_binding_) {
+        RejectServerHello("Mismatched Dojo shift context");
+        return;
+    }
     {
         std::lock_guard<std::mutex> lock(capture_context_mutex_);
         capture_context_ = context;
         capture_enabled_.store(true);
+    }
+    if (service) {
+        if (!dictation_enabled_.load()) {
+            RejectServerHello("Dojo recording unavailable");
+            return;
+        }
+        auto table = cJSON_GetObjectItemCaseSensitive(service, "table");
+        Application::GetInstance().OrbitServiceFrame(service_state->valuestring, cJSON_IsString(table) ? table->valuestring : "");
     }
 #endif
 #if CONFIG_PROVISIONS_OUTPUT_FENCE_V1
@@ -870,11 +994,9 @@ void WebsocketProtocol::ParseServerHello(const cJSON* root) {
 }
 
 #if CONFIG_PROVISIONS_GATEWAY_REQUIRED
-// Orbit Lite: `provisions.mode == "lite"` selects nothing. No timers_v1 /
-// timer_claim_recovery_v1 / dictation / audio_capture requirement, no output
-// fence, receipt or grant arming, no session-UUID policy. Audio parameters
-// are taken exactly as stock xiaozhi does. Returns true when the hello was a
-// lite hello (accepted or rejected); false hands over to the full negotiation.
+// Orbit Lite: `provisions.mode == "lite"` keeps the thin voice path. It may
+// select timers_v1 for snapshots and local dismissal, but never timer-claim
+// recovery, dictation, output fence, receipt or grant arming.
 bool WebsocketProtocol::ParseLiteServerHello(const cJSON* root) {
     provisions::lite::HelloParams params;
     const auto result = provisions::lite::ParseLiteHello(root, params);
@@ -890,8 +1012,9 @@ bool WebsocketProtocol::ParseLiteServerHello(const cJSON* root) {
     server_sample_rate_ = params.sample_rate;
     server_frame_duration_ = params.frame_duration;
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
-    timers_enabled_.store(false);
+    timers_enabled_.store(params.timers_v1);
     dictation_enabled_.store(false);
+    service_review_enabled_.store(false);
     {
         // The recorder journals every press under the live capture context and
         // the upload path requires one. Lite has no conversation model, so all
@@ -919,8 +1042,10 @@ void WebsocketProtocol::RejectServerHello(const char* message) {
     gateway_authenticated_.store(false);
     last_open_rejected_.store(true);
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
+    capture_enabled_.store(false);
     timers_enabled_.store(false);
     dictation_enabled_.store(false);
+    service_review_enabled_.store(false);
 #endif
     gateway_hello_pending_.store(false);
     SetError(message);
@@ -945,6 +1070,7 @@ void WebsocketProtocol::EndOperation() {
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
         timers_enabled_.store(false);
         dictation_enabled_.store(false);
+        service_review_enabled_.store(false);
 #endif
         capture_enabled_.store(false);
         std::atomic_store(&websocket_, std::shared_ptr<Connection>{});
@@ -970,7 +1096,7 @@ bool WebsocketProtocol::AcceptCaptureContext(const provisions::VoiceContext& con
     return true;
 }
 bool WebsocketProtocol::SendStoredRecording(const provisions::VoiceReplay& replay, bool deferred,
-                                            const std::function<bool()>& current) {
+                                            const std::function<bool()>& current, bool alarm_stop) {
     if (replay.capture.IsDictation() && (!deferred || !DictationNegotiated()))
         return false;
     if (!BeginOperation())
@@ -991,7 +1117,12 @@ bool WebsocketProtocol::SendStoredRecording(const provisions::VoiceReplay& repla
     };
     bool started = false;
     if (ok) {
-        const auto start = provisions::VoiceCaptureStart(replay, session, turn, deferred);
+        const bool shopping =
+            !replay.capture.IsDictation() && !alarm_stop && ProvisionsListenShopping();
+        const bool notes = !shopping && !replay.capture.IsDictation() && !alarm_stop &&
+                           ProvisionsListenNotes();
+        const auto start = provisions::VoiceCaptureStart(
+            replay, session, turn, deferred, alarm_stop, shopping, notes);
         ok = !start.empty() && still_current() && SendText(start);
         started = ok;
     }

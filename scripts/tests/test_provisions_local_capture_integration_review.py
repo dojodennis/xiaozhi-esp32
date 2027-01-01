@@ -47,8 +47,11 @@ class LocalCaptureIntegrationReview(unittest.TestCase):
 #define MAIN_EVENT_START_LISTENING 1
 #define MAIN_EVENT_STOP_LISTENING 2
 constexpr int kDeviceStateIdle=0;
+static constexpr const char* TAG="review";
+#define ESP_LOGW(...) ((void)0)
 void xEventGroupSetBits(int,int){}
-namespace Lang {namespace Sounds {constexpr std::string_view OGG_SUCCESS="success tone";}}
+namespace Lang {namespace Sounds {constexpr std::string_view OGG_SUCCESS="success tone",OGG_POPUP="popup";}}
+int64_t esp_timer_get_time(){return 0;}
 namespace provisions {
 namespace feedback {
 constexpr std::string_view kSaved="Saved on Orbit. I'll sync when connected.";
@@ -61,26 +64,31 @@ struct VoiceRecorder {
     bool BeginDictation(uint32_t,uint64_t){return false;}
     bool DictationPreparing(uint32_t)const{return false;}
 
-    enum class Result {Saved,Failed,NeedsAttention,Synced,ContextReady,RetryQueued,RetryUnavailable,DictationReady,DictationChanged,DictationAuthorized};
+    enum class Result {Saved,Failed,NeedsAttention,Synced,Consumed,ContextReady,RetryQueued,RetryUnavailable,DictationReady,DictationChanged,DictationAuthorized,DictationRecorded,DictationDiscarded,Uploaded,Evicted,LiveOnly};
     bool allow_begin=true;unsigned begun=0,released=0,replays=0;
     bool CanRetry() const {return false;}
     std::function<void()> before_begin;
     bool Begin(uint32_t press,uint64_t){if(before_begin)before_begin();if(!allow_begin)return false;begun=press;return true;}
+    bool CaptureOpen() const{return false;}
     void Release(uint32_t press){released=press;}
     void RequestReplay(){++replays;}
 };
 }
 struct Display {
-    std::string role,text,status;
+    std::string role,text,status;unsigned local_receipts=0;
     void SetChatMessage(const char* r,const char* t){role=r;text=t;}
     void SetStatus(const char* value){status=value;}
+    void ShowLocalCaptureReceipt(int=1800){++local_receipts;}
+    void SetDictationScreen(bool,const std::string&,const std::string&){}
 };
 struct Board {
-    Display display;
+    Display display;unsigned haptics=0;uint32_t haptic_ms=0;
     static Board& GetInstance(){static Board board;return board;}
     Display* GetDisplay(){return &display;}
+    void PulseLocalCaptureHaptic(uint32_t duration_ms){++haptics;haptic_ms=duration_ms;}
 };
 struct WebsocketProtocol {
+    std::atomic<bool> service_review_enabled_{false};
     bool open=false;std::function<void()> before_open;
     bool IsAudioChannelOpened(){if(before_open){auto callback=std::move(before_open);callback();}return open;}
     void InterruptStoredRecording(){}
@@ -103,11 +111,18 @@ struct AudioService {
     }
 };
 struct Application {
+    bool service=false;std::string service_state,service_detail;
+    std::string orbit_service_status_;void PaintOrbitService(){}
+    bool IsOrbitService()const{return service;}
+    static Application& GetInstance(){static Application value;return value;}
+    void OrbitServiceFrame(const std::string& state,const std::string& detail=""){service_state=state;service_detail=detail;}
+    bool wifi_setup=false;bool IsOrbitWifiSetup()const{return wifi_setup;}
     bool provisions_recording_was_dictation_=false;
-    std::atomic<bool> dictation_screen_{false};std::atomic<uint32_t> dictation_closed_press_{0};
+    std::atomic<bool> dictation_screen_{false};std::atomic<uint32_t> dictation_closed_press_{0};bool IsLiteMode()const{return false;}
     uint32_t dictation_authorization_seen_=0;bool dictation_has_assignment_proof_=false;std::string dictation_assignment_proof_;
     void FenceDictationThrough(uint32_t press){dictation_closed_press_=press;}
     void ServiceDictation(){} void HandleStartListeningEvent(){}
+    bool IsOrbitShoppingFace()const{return false;}
 
     std::mutex provisions_recording_control_mutex_;
     ProvisionsReplyTurn provisions_physical_press_;
@@ -118,7 +133,7 @@ struct Application {
     AudioService audio_service_;int event_group_=0,state=0;
     std::vector<std::function<void()>> scheduled;
     std::string alert_status,alert_text,alert_sound;
-    Application(){Board::GetInstance().display={};}
+    Application(){Board::GetInstance().display={};Board::GetInstance().haptics=0;Board::GetInstance().haptic_ms=0;}
     std::shared_ptr<WebsocketProtocol> GetProtocol(){return protocol;}
     int GetDeviceState(){return state;}void SetDeviceState(int value){state=value;}
     const char* GetProvisionsIdleStatus(){return "status";}
@@ -128,6 +143,9 @@ struct Application {
         alert_status=status;alert_text=text;alert_sound=std::string(sound);
     }
     uint32_t provisions_recording_started_press_=0;
+    bool dictation_review_pending_=false;int64_t dictation_review_since_us_=0;
+    std::string dictation_heard_,dictation_heard_incoming_;
+    void PlaySound(std::string_view){}
     bool BeginLocalRecordingOnMain();void EndLocalRecordingOnMain();
     void StartAndRun(){StartListening();BeginLocalRecordingOnMain();}
     void StopAndRun(){StopListening();EndLocalRecordingOnMain();}
@@ -142,6 +160,39 @@ struct Signal {
     void Wait(){std::unique_lock<std::mutex> lock(mutex);assert(changed.wait_for(lock,std::chrono::seconds(2),[&]{return set;}));}
 };
 int main(){
+    {
+        Application app;app.wifi_setup=true;app.StartListening();
+        assert(!app.manual_listening_requested_.load());
+        app.wifi_setup=false;app.StartListening();
+        assert(app.manual_listening_requested_.load());
+        app.StopListening();
+    }
+    {
+        Application app;app.StartAndRun();app.StopAndRun();
+        app.HandleVoiceRecordingResult(Result::DictationRecorded,1);
+        assert(Board::GetInstance().display.local_receipts==1);
+        assert(Board::GetInstance().haptics==1&&Board::GetInstance().haptic_ms==90);
+        assert(app.audio_service_.feedback==std::vector<std::string>{"success tone"});
+        assert(app.provisions_recorder_->replays==0); // The result never enters the conversational path.
+        app.StartAndRun();
+        app.HandleVoiceRecordingResult(Result::DictationRecorded,1);
+        assert(Board::GetInstance().display.local_receipts==1&&Board::GetInstance().haptics==1);
+        assert(app.audio_service_.feedback.size()==1); // Superseded capture stays silent.
+    }
+    {
+        Application app;app.StartAndRun();app.StopAndRun();
+        std::unique_lock<std::mutex> gate(app.provisions_recording_control_mutex_);
+        std::atomic<bool> callback_started{false};
+        std::thread result([&]{
+            callback_started=true;
+            app.HandleVoiceRecordingResult(Result::DictationRecorded,1);
+        });
+        while(!callback_started)std::this_thread::yield();
+        app.StartListening(); // A new physical edge wins before publication acquires the gate.
+        gate.unlock();result.join();
+        assert(Board::GetInstance().display.local_receipts==0);
+        assert(Board::GetInstance().haptics==0&&app.audio_service_.feedback.empty());
+    }
     for(bool online:{false,true}) {
         Application app;app.protocol->open=online;
         app.audio_service_.pending="old cue";
@@ -166,6 +217,13 @@ int main(){
         assert(app.audio_service_.mic==2&&app.manual_listening_requested_&&app.audio_service_.feedback.size()==1);
         assert(!app.provisions_recording_failed_&&app.alert_text.empty());
         assert(app.provisions_recorder_->replays==2); // A stale saved record can still sync silently.
+    }
+    {
+        Application app;app.protocol->open=true;app.StartAndRun();app.StopAndRun();
+        app.HandleVoiceRecordingResult(Result::LiveOnly,1);
+        assert(!app.provisions_recording_saving_&&!app.provisions_recording_local_);
+        assert(!app.provisions_recording_failed_&&app.audio_service_.feedback.empty());
+        assert(app.provisions_recorder_->replays==0); // Recorder directly offers the RAM replay.
     }
     {
         Application app;app.provisions_recorder_->allow_begin=false;app.audio_service_.pending="old cue";
@@ -251,6 +309,7 @@ struct Connection {
     void OnDisconnected(std::function<void()> fn){disconnected=std::move(fn);}
 };
 struct WebsocketProtocol:std::enable_shared_from_this<WebsocketProtocol> {
+    std::atomic<bool> service_review_enabled_{false};
     bool& destroyed;
     explicit WebsocketProtocol(bool& value):destroyed(value){}
     ~WebsocketProtocol(){destroyed=true;}
@@ -316,6 +375,7 @@ struct Connection {
     bool SendAsync(const std::string&){++queued;return true;}
 };
 struct WebsocketProtocol {
+    std::atomic<bool> service_review_enabled_{false};
     std::atomic<TaskHandle_t> operation_owner_{nullptr};
     std::shared_ptr<Connection> websocket_=std::make_shared<Connection>();
     void SetError(const char*){}
@@ -384,6 +444,10 @@ int main(){
 #define AS_EVENT_LOCAL_RECORDING_RUNNING 4
 void xEventGroupSetBits(int,int) {}
 void xEventGroupClearBits(int,int) {}
+int64_t esp_timer_get_time(){return 0;}
+namespace Lang {namespace Sounds {constexpr const char* OGG_POPUP="popup";}}
+struct Display {void SetDictationScreen(bool,const std::string&,const std::string&){}};
+struct Board {Display display;static Board& GetInstance(){static Board b;return b;}Display* GetDisplay(){return &display;}};
 struct Latch {
     std::mutex mutex;std::condition_variable changed;bool set=false;
     void signal(){std::lock_guard<std::mutex> lock(mutex);set=true;changed.notify_all();}
@@ -405,6 +469,7 @@ struct VoiceRecorder {
     std::function<void(uint32_t)> after_begin;
     VoiceRecorder(){context.conversation_id[0]=1;}
     bool Begin(uint32_t press,uint64_t time){bool ok=core.Begin(press,context,time);if(after_begin)after_begin(press);return ok;}
+    bool CaptureOpen() const{return !core.IsIdle();}
     void Release(uint32_t press){core.Release(press);}
     void Fail(uint32_t press){core.Fail(press);core.Release(press);}
 };
@@ -413,7 +478,7 @@ struct AudioService {
     std::mutex local_recording_mutex_,audio_queue_mutex_;
     std::condition_variable audio_queue_cv_;
     std::vector<int> audio_decode_queue_,audio_playback_queue_,local_feedback_;
-    uint32_t playback_generation_=0;bool local_feedback_active_=false;
+    uint32_t playback_generation_=0;bool local_feedback_active_=false;std::atomic<uint32_t> local_feedback_errors_{0};
     std::atomic<uint32_t> local_recording_press_{0},local_prepared_press_{0},local_physical_boundary_{0},local_output_boundary_{0};
     std::atomic<bool> service_stopped_{false};int event_group_=0;
     void StartLocalRecording(uint32_t);void StopLocalRecording(uint32_t expected_press=0);
@@ -423,15 +488,22 @@ struct AudioService {
     void CancelLocalFeedback(){}
 };
 struct WebsocketProtocol {
+    std::atomic<bool> service_review_enabled_{false};
     unsigned interruptions=0;
     void InterruptStoredRecording(){++interruptions;}
 };
 struct Application {
+    bool service=false;std::string service_state,service_detail;
+    bool IsOrbitService()const{return service;}
+    static Application& GetInstance(){static Application value;return value;}
+    void OrbitServiceFrame(const std::string& state,const std::string& detail=""){service_state=state;service_detail=detail;}
+    bool wifi_setup=false;bool IsOrbitWifiSetup()const{return wifi_setup;}
     bool provisions_recording_was_dictation_=false;
-    std::atomic<bool> dictation_screen_{false};std::atomic<uint32_t> dictation_closed_press_{0};
+    std::atomic<bool> dictation_screen_{false};std::atomic<uint32_t> dictation_closed_press_{0};bool IsLiteMode()const{return false;}
     uint32_t dictation_authorization_seen_=0;bool dictation_has_assignment_proof_=false;std::string dictation_assignment_proof_;
     void FenceDictationThrough(uint32_t press){dictation_closed_press_=press;}
     void ServiceDictation(){} void HandleStartListeningEvent(){}
+    bool IsOrbitShoppingFace()const{return false;}
 
     ProvisionsReplyTurn provisions_physical_press_;
     std::atomic<bool> manual_listening_requested_{false},has_server_time_{false};
@@ -444,6 +516,9 @@ struct Application {
     void Schedule(std::function<void()>){ }
     void HandleVoiceRecordingResult(provisions::VoiceRecorder::Result,uint32_t){}
     uint32_t provisions_recording_started_press_=0;
+    bool dictation_review_pending_=false;int64_t dictation_review_since_us_=0;
+    std::string dictation_heard_,dictation_heard_incoming_;
+    void PlaySound(const char*){}
     bool BeginLocalRecordingOnMain();void EndLocalRecordingOnMain();
     void StartAndRun(){StartListening();BeginLocalRecordingOnMain();}
     void StopAndRun(){StopListening();EndLocalRecordingOnMain();}
@@ -535,10 +610,12 @@ TaskHandle_t xTaskGetCurrentTaskHandle(){return current_task;}
 void xEventGroupSetBits(int,int){}
 namespace provisions {
 struct VoiceReplay {VoiceCapture capture;size_t bytes=0;uint8_t* frames=nullptr;};
-std::string VoiceCaptureStart(const VoiceReplay&,const std::string&,uint32_t turn,bool deferred){
-    return "start:"+std::to_string(turn)+(deferred?":deferred":":live");
+std::string VoiceCaptureStart(const VoiceReplay&,const std::string&,uint32_t turn,bool deferred,bool alarm_stop,bool shopping=false,bool notes=false){(void)notes;
+    return "start:"+std::to_string(turn)+(deferred?":deferred":":live")+(alarm_stop?":alarm_stop":"")+(shopping?":shopping":"");
 }
 }
+bool ProvisionsListenShopping(){return false;}
+bool ProvisionsListenNotes(){return false;}
 struct Observed {
     std::vector<std::string> frames;TaskHandle_t disposal=nullptr;
     unsigned closes=0;bool connected=true;
@@ -552,6 +629,7 @@ struct WebSocket {
     bool Send(const void*,size_t,bool){return Send("binary");}
 };
 struct WebsocketProtocol {
+    std::atomic<bool> service_review_enabled_{false};
     using Connection=WebSocket;
     std::atomic<TaskHandle_t> operation_owner_{nullptr};
     std::atomic<bool> upload_active_{false};
@@ -562,7 +640,7 @@ struct WebsocketProtocol {
     bool BeginOperation();void EndOperation();void CloseAudioChannel(bool send_goodbye=false);
     void InterruptStoredRecording();
     bool DictationNegotiated() const{return dictation_enabled_.load();}
-    bool SendStoredRecording(const provisions::VoiceReplay&,bool,const std::function<bool()>&);
+    bool SendStoredRecording(const provisions::VoiceReplay&,bool,const std::function<bool()>&,bool alarm_stop=false);
     bool IsAudioChannelOpened(){auto ws=std::atomic_load(&websocket_);return gateway_authenticated_.load() && ws && ws->seen.connected;}
     bool GetCaptureContext(provisions::VoiceContext& out){out.conversation_id[0]=1;return capture_enabled_.load();}
     uint32_t voice_turn_id(){return voice_turn_.id();}
@@ -664,11 +742,17 @@ struct Protocol {bool open=false;bool IsAudioChannelOpened(){return open;}};
 struct Ota {bool HasServerTime(){return true;}void MarkCurrentVersionValid(){}};
 struct Audio {int sounds=0;void PlaySound(std::string_view){++sounds;}};
 struct Application {
+    bool service=false;std::string service_state,service_detail;
+    bool IsOrbitService()const{return service;}
+    static Application& GetInstance(){static Application value;return value;}
+    void OrbitServiceFrame(const std::string& state,const std::string& detail=""){service_state=state;service_detail=detail;}
+    bool wifi_setup=false;bool IsOrbitWifiSetup()const{return wifi_setup;}
     bool provisions_recording_was_dictation_=false;
-    std::atomic<bool> dictation_screen_{false};std::atomic<uint32_t> dictation_closed_press_{0};
+    std::atomic<bool> dictation_screen_{false};std::atomic<uint32_t> dictation_closed_press_{0};bool IsLiteMode()const{return false;}
     uint32_t dictation_authorization_seen_=0;bool dictation_has_assignment_proof_=false;std::string dictation_assignment_proof_;
     void FenceDictationThrough(uint32_t press){dictation_closed_press_=press;}
     void ServiceDictation(){} void HandleStartListeningEvent(){}
+    bool IsOrbitShoppingFace()const{return false;}
 
     std::shared_ptr<Protocol> protocol=std::make_shared<Protocol>();
     std::unique_ptr<Ota> ota_=std::make_unique<Ota>();
@@ -731,30 +815,39 @@ bool IsCanonicalUuid(const std::string& text){return text=="11111111-2222-4333-8
 }
 namespace provisions {VoiceReplay::~VoiceReplay()=default;}
 struct WebsocketProtocol {
-    std::atomic<bool> gateway_authenticated_{false},gateway_hello_pending_{true},capture_enabled_{false},timers_enabled_{false},dictation_enabled_{false};
+    std::atomic<bool> service_review_enabled_{false};
+    std::atomic<bool> gateway_authenticated_{false},gateway_hello_pending_{true},capture_enabled_{false},timers_enabled_{false},dictation_enabled_{false},last_open_rejected_{false};
     std::atomic<int64_t> last_gateway_activity_us_{0};
-    std::mutex capture_context_mutex_;provisions::VoiceContext capture_context_;
+    std::mutex capture_context_mutex_;provisions::VoiceContext capture_context_;provisions::VoiceId service_review_binding_{};
     int server_sample_rate_=0,server_frame_duration_=0,event_group_handle_=0,rejected=0;
     std::string session;
     void SetSessionId(std::string text){session=text;} std::string session_id(){return session;}
     void SetError(const char*){++rejected;}
     void ParseServerHello(const cJSON*);void RejectServerHello(const char*);
+    bool ParseLiteServerHello(const cJSON*){return false;}  // The full negotiation under review.
     bool IsAudioChannelOpened(){return true;}
 };
 struct Recorder {
     bool ready=false,context=false,attention=false;unsigned count=0;
     bool IsReady(){return ready;}bool HasContext(){return context;}
-    bool NeedsAttention(){return attention;}unsigned PendingCount(){return count;}
+    bool NeedsAttention(){return attention;}bool HasFault(){return attention;}unsigned PendingCount(){return count;}
     bool CanRetry(){return false;}bool RetryPending(){return false;}
 };
 struct Application {
+    bool service=false;std::string service_state,service_detail;
+    bool IsOrbitService()const{return service;}
+    static Application& GetInstance(){static Application value;return value;}
+    void OrbitServiceFrame(const std::string& state,const std::string& detail=""){service_state=state;service_detail=detail;}
+    bool wifi_setup=false;bool IsOrbitWifiSetup()const{return wifi_setup;}
     bool provisions_recording_was_dictation_=false;
-    std::atomic<bool> dictation_screen_{false};std::atomic<uint32_t> dictation_closed_press_{0};
+    std::atomic<bool> dictation_screen_{false};std::atomic<uint32_t> dictation_closed_press_{0};bool IsLiteMode()const{return false;}
     uint32_t dictation_authorization_seen_=0;bool dictation_has_assignment_proof_=false;std::string dictation_assignment_proof_;
     void FenceDictationThrough(uint32_t press){dictation_closed_press_=press;}
     void ServiceDictation(){} void HandleStartListeningEvent(){}
+    bool IsOrbitShoppingFace()const{return false;}
 
     std::atomic<bool> provisions_recording_failed_{false},provisions_recording_saving_{false},provisions_response_pending_{false};
+    std::atomic<const char*> lite_idle_status_{nullptr};
     std::shared_ptr<Recorder> provisions_recorder_=std::make_shared<Recorder>();
     std::shared_ptr<WebsocketProtocol> protocol=std::make_shared<WebsocketProtocol>();
     std::shared_ptr<WebsocketProtocol> GetProtocol() const{return protocol;}
@@ -819,6 +912,56 @@ int main(){
         WebsocketProtocol p;p.ParseServerHello(root);assert(p.gateway_authenticated_&&p.dictation_enabled_.load()==(variant==2));
         p.RejectServerHello("disconnect");assert(!p.dictation_enabled_);cJSON_Delete(root);
     }
+#endif
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+    Application::GetInstance().service=true;
+    for(int variant=0;variant<5;++variant){
+        auto* root=cJSON_Parse(hello);auto* caps=cJSON_GetObjectItemCaseSensitive(root,"provisions");
+        auto* service=cJSON_CreateObject();cJSON_AddItemToObject(caps,"dojo_service",service);
+        if(variant<2){cJSON_AddStringToObject(service,"state","pairing");
+            cJSON_AddStringToObject(service,"code",variant==0?"short":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");}
+        else {cJSON_AddStringToObject(service,"state",variant==4?"recovery":"ready");
+            cJSON_AddStringToObject(service,"table","2");cJSON_AddTrueToObject(caps,"audio_capture");
+            cJSON_AddItemToObject(caps,"capture_context",cJSON_Parse(context));
+            if(variant>=3)cJSON_AddTrueToObject(caps,"dictation_v1");}
+        WebsocketProtocol p;p.ParseServerHello(root);
+        assert(p.gateway_authenticated_.load()==(variant==1||variant>=3));
+        assert(p.capture_enabled_.load()==(variant>=3));
+        if(variant==1)assert(!p.dictation_enabled_&&!p.capture_enabled_);
+        cJSON_Delete(root);
+    }
+    // General recording requires an explicit v2 shift scope and no table.
+    for(int variant=0;variant<6;++variant){
+        auto* root=cJSON_Parse(hello);auto* caps=cJSON_GetObjectItemCaseSensitive(root,"provisions");
+        auto* service=cJSON_CreateObject();cJSON_AddItemToObject(caps,"dojo_service",service);
+        cJSON_AddStringToObject(service,"state",variant==1?"recovery":"ready");
+        cJSON_AddStringToObject(service,"scope",variant==4?"unknown":"shift");
+        if(variant!=2)cJSON_AddNumberToObject(service,"protocol_version",variant==3?1:2);
+        if(variant==5)cJSON_AddStringToObject(service,"table","3");
+        cJSON_AddTrueToObject(caps,"audio_capture");cJSON_AddTrueToObject(caps,"dictation_v1");
+        cJSON_AddItemToObject(caps,"capture_context",cJSON_Parse(context));
+        WebsocketProtocol p;p.ParseServerHello(root);
+        assert(p.gateway_authenticated_.load()==(variant<2));
+        if(variant<2)assert(p.capture_enabled_ && Application::GetInstance().service_detail.empty());
+        cJSON_Delete(root);
+    }
+    for(int variant=0;variant<6;++variant){
+        auto* root=cJSON_Parse(hello);auto* caps=cJSON_GetObjectItemCaseSensitive(root,"provisions");
+        auto* service=cJSON_CreateObject();cJSON_AddItemToObject(caps,"dojo_service",service);
+        cJSON_AddStringToObject(service,"state","ready");cJSON_AddStringToObject(service,"scope","shift");
+        cJSON_AddNumberToObject(service,"protocol_version",2);
+        cJSON_AddTrueToObject(caps,"audio_capture");cJSON_AddTrueToObject(caps,"dictation_v1");
+        cJSON_AddItemToObject(caps,"capture_context",cJSON_Parse(context));
+        if(variant)cJSON_AddNumberToObject(service,"transcript_protocol_version",variant==2?2:1);
+        if(variant!=3)cJSON_AddStringToObject(service,"binding_id",variant==4?"invalid":"22222222-3333-4444-8555-666666666666");
+        if(variant==5)cJSON_AddNumberToObject(service,"transcript_protocol_version",1);
+        WebsocketProtocol p;p.ParseServerHello(root);
+        assert(p.gateway_authenticated_.load()==(variant<2));
+        assert(p.service_review_enabled_.load()==(variant==1));
+        if(variant==1)assert(provisions::VoiceIdText(p.service_review_binding_)=="22222222-3333-4444-8555-666666666666");
+        p.RejectServerHello("disconnect");assert(!p.service_review_enabled_);cJSON_Delete(root);
+    }
+    Application::GetInstance().service=false;
 #endif
     Application app;
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE

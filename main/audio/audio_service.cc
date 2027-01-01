@@ -554,38 +554,48 @@ void AudioService::AudioOutputTask() {
         audio_queue_cv_.notify_all();
         lock.unlock();
 
-        if (!codec_->output_enabled()) {
-            esp_timer_stop(audio_power_timer_);
-            esp_timer_start_periodic(audio_power_timer_, AUDIO_POWER_CHECK_INTERVAL_MS * 1000);
-#if CONFIG_PROVISIONS_OUTPUT_FENCE_V1
-            codec_->EnableOutputAdmitted(output_work.Token());
-#else
-            codec_->EnableOutput(true);
-#endif
-        }
-
-        lock.lock();
-        const bool current =
-            task->playback_generation == playback_generation_ && !service_stopped_.load()
+        // Ownership may change while the codec powers up. Recheck after that
+        // blocking call; keep the queue mutex out of codec I/O.
+        const auto is_current = [&]() {
+            return task->playback_generation == playback_generation_ && !service_stopped_.load()
 #if CONFIG_PROVISIONS_OUTPUT_FENCE_V1
             && output_work.Allowed() && task->ordinary_owner == ordinary_owner_
 #endif
 #if CONFIG_PROVISIONS_GATEWAY_REQUIRED
-            && local_recording_press_.load() == 0 &&
-            local_physical_boundary_.load() == local_output_boundary_.load()
+            && ((task->playback_id == 0 && local_feedback_active_) ||
+                (local_recording_press_.load() == 0 &&
+                 local_physical_boundary_.load() == local_output_boundary_.load()))
 #endif
 #if CONFIG_PROVISIONS_LOCAL_CAPTURE
-            && (timer_output_owner_.load() == 0 || timer_output_owner_.load() == task->playback_id)
+            && (timer_output_owner_.load() == 0 || timer_output_owner_.load() == task->playback_id ||
+                (task->playback_id == 0 && local_feedback_active_))
 #endif
             ;
+        };
+        lock.lock();
+        bool current = is_current();
         lock.unlock();
         bool played = false;
         if (current) {
+            if (!codec_->output_enabled()) {
+                esp_timer_stop(audio_power_timer_);
+                esp_timer_start_periodic(audio_power_timer_, AUDIO_POWER_CHECK_INTERVAL_MS * 1000);
 #if CONFIG_PROVISIONS_OUTPUT_FENCE_V1
-            played = codec_->OutputDataAdmitted(task->pcm, output_work.Token());
+                codec_->EnableOutputAdmitted(output_work.Token());
 #else
-            played = codec_->OutputData(task->pcm);
+                codec_->EnableOutput(true);
 #endif
+            }
+            lock.lock();
+            current = is_current();
+            lock.unlock();
+            if (current) {
+#if CONFIG_PROVISIONS_OUTPUT_FENCE_V1
+                played = codec_->OutputDataAdmitted(task->pcm, output_work.Token());
+#else
+                played = codec_->OutputData(task->pcm);
+#endif
+            }
         }
         if (played && task->playback_id != 0 && callbacks_.on_playback_progress) {
             callbacks_.on_playback_progress(task->playback_id, task->media_position_ms);
@@ -601,6 +611,10 @@ void AudioService::AudioOutputTask() {
         lock.lock();
         const bool failed = current && !played && task->playback_generation == playback_generation_;
         if (failed) {
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+            if (local_feedback_active_)
+                ++local_feedback_errors_;
+#endif
             ++playback_generation_;
             audio_decode_queue_.clear();
             audio_playback_queue_.clear();
@@ -676,7 +690,12 @@ void AudioService::OpusCodecTask() {
             AudioAdmissionWork decode_work(
                 &audio_admission_, AudioAdmissionWork::Producer::Decode,
                 OutputParentLocked(packet->playback_id, ordinary_owner_));
-            if (!decode_work.Allowed())
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+            const bool local_chime = packet->playback_id == 0 && local_feedback_active_;
+#else
+            const bool local_chime = false;
+#endif
+            if (!local_chime && !decode_work.Allowed())
                 continue;
             const uint64_t ordinary_owner = ordinary_owner_;
 #endif
@@ -746,6 +765,19 @@ void AudioService::OpusCodecTask() {
             }
 
             lock.lock();
+#if CONFIG_PROVISIONS_LOCAL_CAPTURE
+            // A local clip must not look successfully drained when its decoder
+            // failed, including on builds without the optional output fence.
+            if (!decoded && local_feedback_active_ && generation == playback_generation_ &&
+                !service_stopped_.load()) {
+                ++local_feedback_errors_;
+                local_feedback_ = {};
+                local_feedback_active_ = false;
+                ++playback_generation_;
+                audio_decode_queue_.clear();
+                audio_playback_queue_.clear();
+            }
+#endif
             if (decoded && generation == playback_generation_ && !service_stopped_.load()
 #if CONFIG_PROVISIONS_OUTPUT_FENCE_V1
                 && decode_work.Allowed() && ordinary_owner == ordinary_owner_
@@ -1280,12 +1312,15 @@ void AudioService::SetCallbacks(AudioServiceCallbacks& callbacks) { callbacks_ =
 bool AudioService::PlayLocalFeedback(const std::string_view& sound) {
     std::lock_guard<std::mutex> lock(audio_queue_mutex_);
 #if CONFIG_PROVISIONS_OUTPUT_FENCE_V1
-    AudioAdmissionWork work(&audio_admission_, AudioAdmissionWork::Producer::Notification);
-    if (!work.Allowed() || ordinary_owner_ != 0)
+    if (ordinary_owner_ != 0)
         return false;
 #endif
     if (sound.empty() || sound.size() > 32768 || service_stopped_.load() ||
-        local_recording_press_.load() != 0 || timer_output_owner_.load() != 0)
+        local_recording_press_.load() != 0)
+        return false;
+    if (timer_output_owner_.load() != 0 &&
+        (!audio_decode_queue_.empty() || !audio_playback_queue_.empty() || decode_in_flight_ ||
+         output_in_flight_))
         return false;
     ++playback_generation_;
     audio_decode_queue_.clear();
@@ -1312,8 +1347,7 @@ void AudioService::CancelLocalFeedback() {
 
 void AudioService::FillLocalFeedbackLocked() {
 #if CONFIG_PROVISIONS_OUTPUT_FENCE_V1
-    AudioAdmissionWork work(&audio_admission_, AudioAdmissionWork::Producer::Decode);
-    if (!work.Allowed() || ordinary_owner_ != 0) {
+    if (ordinary_owner_ != 0) {
         local_feedback_ = {};
         return;
     }
@@ -1339,13 +1373,19 @@ void AudioService::FillLocalFeedbackLocked() {
         local_feedback_demuxer_.Process(byte, 1);
     }
     local_feedback_demuxer_.OnPacket({});
+    if (local_feedback_demuxer_.HasError() ||
+        (local_feedback_offset_ == local_feedback_.size() && !local_feedback_demuxer_.Finish())) {
+        ++local_feedback_errors_;
+        local_feedback_ = {};
+        local_feedback_active_ = false;
+        ++playback_generation_;
+        audio_decode_queue_.clear();
+        audio_playback_queue_.clear();
+        return;
+    }
     if (local_feedback_offset_ == local_feedback_.size() || local_feedback_demuxer_.HasError())
         local_feedback_ = {};
-    if (packet
-#if CONFIG_PROVISIONS_OUTPUT_FENCE_V1
-        && work.Allowed()
-#endif
-    )
+    if (packet)
         audio_decode_queue_.push_back(std::move(packet));
 }
 #endif
